@@ -133,10 +133,22 @@ object LibraryScanner {
 
     fun scan(context: Context): Library {
         val roots = ArcadiaPaths.romRoots(context)
-        val result = linkedMapOf<String, List<Game>>()
+        val found = HashMap<String, MutableList<Game>>()
         for (system in Systems.all) {
             val dirs = roots.flatMap { root -> system.folders.map { File(root, it) } }.filter { it.isDirectory }
-            result[system.id] = dirs.flatMap { scanFolder(system, it) }.sortedBy { it.title.lowercase() }
+            found.getOrPut(system.id) { mutableListOf() }.addAll(dirs.flatMap { scanFolder(system, it) })
+        }
+        // Pen drive / HD: varre o USB inteiro, em qualquer pasta, e descobre o sistema sozinho.
+        ArcadiaPaths.externalVolumes(context).forEach { volume ->
+            runCatching { UsbScanner.scan(volume, roots) }.getOrNull()?.forEach { (id, games) ->
+                found.getOrPut(id) { mutableListOf() }.addAll(games)
+            }
+        }
+        val result = linkedMapOf<String, List<Game>>()
+        for (system in Systems.all) {
+            result[system.id] = found[system.id].orEmpty()
+                .distinctBy { runCatching { it.file.canonicalPath }.getOrDefault(it.file.absolutePath) }
+                .sortedBy { it.title.lowercase() }
         }
         return Library(result)
     }
