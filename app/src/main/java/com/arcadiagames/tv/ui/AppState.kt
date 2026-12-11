@@ -7,7 +7,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.arcadiagames.tv.data.CoreManager
 import com.arcadiagames.tv.data.DeviceProfile
+import com.arcadiagames.tv.data.ArcadeDb
 import com.arcadiagames.tv.data.ExternalLauncher
+import com.arcadiagames.tv.data.InfoStore
+import com.arcadiagames.tv.data.LaunchBoxDb
 import com.arcadiagames.tv.data.Game
 import com.arcadiagames.tv.data.Library
 import com.arcadiagames.tv.data.LibraryScanner
@@ -143,6 +146,14 @@ class AppState(private val context: Context, private val scope: CoroutineScope) 
             } else {
                 library = lib
                 prepareEmulators(lib)
+                if (!autoScraped) {
+                    autoScraped = true
+                    scope.launch {
+                        // Busca sozinha a sinopse e a capa dos jogos que ainda não têm (fontes grátis).
+                        while (preparing) delay(2000)
+                        scrapeAll(silent = true)
+                    }
+                }
                 val usb = lib.all.count { it.onUsb }
                 val detail = if (usb > 0) " ($usb no pen drive)" else ""
                 if (scannedOnce) showMessage((reason?.let { "$it · " } ?: "") + "Biblioteca atualizada: ${lib.all.size} jogos$detail")
@@ -154,6 +165,7 @@ class AppState(private val context: Context, private val scope: CoroutineScope) 
     }
 
     private var preparing = false
+    private var autoScraped = false
 
     /** Baixa sozinho, em segundo plano, os emuladores de todos os sistemas que têm jogos. */
     private fun prepareEmulators(lib: Library) {
@@ -237,21 +249,45 @@ class AppState(private val context: Context, private val scope: CoroutineScope) 
      * 1) ScreenScraper (capa, sinopse e vídeo) quando o APK tem a chave de desenvolvedor;
      * 2) libretro-thumbnails (só capa, sem cadastro) quando ainda faltar a capa.
      */
-    fun scrapeAll(onlyMissing: Boolean = true) {
+    fun scrapeAll(onlyMissing: Boolean = true, silent: Boolean = false) {
         if (scrapeJob != null) return
         val games = library.all.filter { g ->
-            !onlyMissing || g.cover == null || (scraper.hasDevKey && !ScrapedMedia.hasScraped(g) && (g.description == null || g.video == null))
+            !onlyMissing || g.cover == null || !InfoStore.hasDescription(g) || (ArcadeDb.supports(g) && g.video == null) ||
+                (scraper.hasDevKey && !ScrapedMedia.hasScraped(g) && g.video == null)
         }
         if (games.isEmpty()) {
-            showMessage("Todos os jogos já têm capa.")
+            if (!silent) showMessage("Todos os jogos já têm capa e sinopse.")
             return
         }
         scrapeJob = scope.launch {
             var found = 0
-            var useScreenScraper = scraper.hasDevKey
             var note: String? = null
-            for ((i, game) in games.withIndex()) {
-                scrape = ScrapeState(i, games.size, game.title, found)
+            val arcade = games.filter { ArcadeDb.supports(it) }
+            val consoles = games.filter { !ArcadeDb.supports(it) }
+
+            // 1) Arcade (MAME, Neo Geo, CPS, Classics): Arcade Database, pelo nome da ROM. Grátis, sem chave.
+            for ((i, game) in arcade.withIndex()) {
+                if (InfoStore.hasDescription(game) && game.cover != null && game.video != null) continue
+                scrape = ScrapeState(i, arcade.size, "Fliperama: " + game.title, found)
+                if (runCatching { ArcadeDb.fetch(game) }.getOrDefault(false)) found++
+                delay(250)
+            }
+
+            // 2) Consoles: base do LaunchBox (um arquivo só, com sinopse de todos os consoles). Grátis, sem chave.
+            val noDesc = consoles.filter { !InfoStore.hasDescription(it) }
+            if (noDesc.isNotEmpty()) {
+                found += runCatching {
+                    LaunchBoxDb.fill(context, noDesc) { phase, p ->
+                        scrape = ScrapeState((p * 100).toInt(), 100, phase, found)
+                    }
+                }.getOrElse { note = "Não foi possível baixar a base de sinopses."; 0 }
+            }
+
+            // 3) ScreenScraper (se o APK tiver a chave): vídeo e o que ainda faltar. 4) Capas do libretro.
+            var useScreenScraper = scraper.hasDevKey
+            val rest = consoles.filter { g -> g.cover == null || (useScreenScraper && !InfoStore.hasDescription(g)) }
+            for ((i, game) in rest.withIndex()) {
+                scrape = ScrapeState(i, rest.size, game.title, found)
                 var ok = false
                 if (useScreenScraper) {
                     when (val r = runCatching { scraper.scrape(game) }.getOrDefault(Scraper.Result.NotFound)) {
@@ -272,8 +308,8 @@ class AppState(private val context: Context, private val scope: CoroutineScope) 
             }
             scrape = null
             scrapeJob = null
-            val summary = "Busca concluída: $found de ${games.size} jogos atualizados"
-            showMessage(note?.let { "$it $summary (só capas)." } ?: summary)
+            val summary = "Sinopses e capas: $found jogos atualizados"
+            showMessage(note?.let { "$it $summary." } ?: summary)
             refreshNow()
         }
     }
