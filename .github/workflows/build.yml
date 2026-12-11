@@ -24,6 +24,9 @@ jobs:
           gradle-version: "8.10.2"
 
       - name: Compilar APK
+        env:
+          SS_DEVID: ${{ secrets.SS_DEVID }}
+          SS_DEVPASSWORD: ${{ secrets.SS_DEVPASSWORD }}
         run: gradle :app:assembleDebug --stacktrace
 
       - name: Renomear APK

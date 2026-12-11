@@ -22,6 +22,9 @@ import androidx.compose.foundation.lazy.grid.itemsIndexed as gridItemsIndexed
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -52,7 +55,8 @@ import kotlinx.coroutines.delay
 
 @Composable
 fun ArcadiaApp(state: AppState, onRequestPermission: () -> Unit) {
-    BackHandler(enabled = state.stack.size > 1) { state.back() }
+    BackHandler(enabled = state.scrape != null) { state.cancelScrape() }
+    BackHandler(enabled = state.scrape == null && state.stack.size > 1) { state.back() }
 
     Box(Modifier.fillMaxSize().background(ArcadiaColors.Background)) {
         when {
@@ -64,6 +68,7 @@ fun ArcadiaApp(state: AppState, onRequestPermission: () -> Unit) {
                         Screen.Home -> HomeScreen(state)
                         Screen.Systems -> SystemsScreen(state)
                         is Screen.System -> SystemScreen(state, screen.id)
+                        Screen.Settings -> SettingsScreen(state)
                     }
                 }
                 when (state.current) {
@@ -74,6 +79,7 @@ fun ArcadiaApp(state: AppState, onRequestPermission: () -> Unit) {
         }
 
         state.download?.let { DownloadOverlay(it) }
+        state.scrape?.let { ScrapeOverlay(it) { state.cancelScrape() } }
         state.message?.let { msg ->
             Box(Modifier.fillMaxSize().padding(bottom = 64.dp), contentAlignment = Alignment.BottomCenter) {
                 Text(
@@ -100,8 +106,10 @@ private fun Header(state: AppState, selected: Screen) {
         ArcadiaLogo()
         Spacer(Modifier.width(36.dp))
         NavItem("Início", selected == Screen.Home) { state.open(Screen.Home) }
-        NavItem("Sistemas", selected != Screen.Home) { state.open(Screen.Systems) }
+        NavItem("Sistemas", selected == Screen.Systems) { state.open(Screen.Systems) }
+        NavItem("Configurações", selected == Screen.Settings) { state.open(Screen.Settings) }
         Spacer(Modifier.weight(1f))
+        NavItem("Buscar capas", false) { state.scrapeAll() }
         NavItem(if (state.scanning) "Atualizando…" else "Atualizar biblioteca", false) { state.refresh() }
     }
 }
@@ -459,6 +467,117 @@ private fun DownloadOverlay(download: DownloadState) {
                 color = ArcadiaColors.TextSecondary,
                 fontSize = 14.sp,
             )
+        }
+    }
+}
+
+// ---------------------------------------------------------------- configurações
+
+@Composable
+fun SettingsScreen(state: AppState) {
+    var user by remember { mutableStateOf(state.scraper.userName) }
+    var pass by remember { mutableStateOf(state.scraper.userPassword) }
+    val first = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        delay(120)
+        runCatching { first.requestFocus() }
+    }
+    val fieldColors = OutlinedTextFieldDefaults.colors(
+        focusedTextColor = Color.White,
+        unfocusedTextColor = Color.White,
+        focusedBorderColor = ArcadiaColors.Accent,
+        unfocusedBorderColor = ArcadiaColors.Chip,
+        focusedLabelColor = ArcadiaColors.AccentLight,
+        unfocusedLabelColor = ArcadiaColors.TextMuted,
+        cursorColor = ArcadiaColors.Accent,
+    )
+    val total = state.library.all.size
+    val withCover = state.library.all.count { it.cover != null }
+    val withVideo = state.library.all.count { it.video != null }
+    val withDesc = state.library.all.count { it.description != null }
+
+    Column(Modifier.fillMaxSize()) {
+        Header(state, Screen.Settings)
+        Row(Modifier.padding(horizontal = 56.dp), horizontalArrangement = Arrangement.spacedBy(48.dp)) {
+            Column(Modifier.width(520.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Text("Capas, vídeos e sinopses", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    "O Arcadia busca tudo no ScreenScraper. Entre com a sua conta gratuita do " +
+                        "screenscraper.fr para buscar mais rápido e com cota maior.",
+                    color = ArcadiaColors.TextSecondary, fontSize = 15.sp, lineHeight = 22.sp,
+                )
+                OutlinedTextField(
+                    value = user, onValueChange = { user = it }, singleLine = true,
+                    label = { Text("Usuário do ScreenScraper") }, colors = fieldColors,
+                    modifier = Modifier.fillMaxWidth().focusRequester(first),
+                )
+                OutlinedTextField(
+                    value = pass, onValueChange = { pass = it }, singleLine = true,
+                    label = { Text("Senha do ScreenScraper") }, colors = fieldColors,
+                    visualTransformation = PasswordVisualTransformation(),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    ActionButton("Salvar conta") {
+                        state.scraper.userName = user
+                        state.scraper.userPassword = pass
+                        state.showMessage("Conta do ScreenScraper salva")
+                    }
+                    ActionButton("Buscar o que falta", primary = true) {
+                        state.scraper.userName = user
+                        state.scraper.userPassword = pass
+                        state.scrapeAll(onlyMissing = true)
+                    }
+                    ActionButton("Buscar tudo de novo") {
+                        state.scrapeAll(onlyMissing = false)
+                    }
+                }
+                if (!state.scraper.hasDevKey) {
+                    Text(
+                        "Atenção: este APK foi gerado sem a chave de desenvolvedor do ScreenScraper, então a busca ainda não funciona.",
+                        color = Color(0xFFFFB86B), fontSize = 14.sp, lineHeight = 20.sp,
+                    )
+                }
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Sua biblioteca", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+                Chip("$total jogos")
+                Chip("$withCover com capa")
+                Chip("$withVideo com vídeo")
+                Chip("$withDesc com sinopse")
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "Arcadia Games ${com.arcadiagames.tv.BuildConfig.VERSION_NAME} · software livre (GPL-3.0)\n" +
+                        "Emuladores: LibretroDroid e LemuroidCores · Dados: ScreenScraper.fr",
+                    color = ArcadiaColors.TextMuted, fontSize = 13.sp, lineHeight = 19.sp,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ScrapeOverlay(scrape: ScrapeState, onCancel: () -> Unit) {
+    val cancel = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        delay(100)
+        runCatching { cancel.requestFocus() }
+    }
+    Box(Modifier.fillMaxSize().background(Color(0xD90D0D12)), contentAlignment = Alignment.Center) {
+        Column(
+            Modifier.width(520.dp).background(ArcadiaColors.Surface, RoundedCornerShape(16.dp)).padding(28.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Text("BUSCANDO CAPAS, VÍDEOS E SINOPSES", color = ArcadiaColors.AccentLight, fontSize = 13.sp, letterSpacing = 2.sp)
+            Text(scrape.current, color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            LinearProgressIndicator(
+                progress = { if (scrape.total == 0) 0f else scrape.done.toFloat() / scrape.total },
+                modifier = Modifier.fillMaxWidth().height(6.dp),
+                color = ArcadiaColors.Accent,
+                trackColor = ArcadiaColors.Chip,
+            )
+            Text("${scrape.done} de ${scrape.total} · ${scrape.found} encontrados", color = ArcadiaColors.TextSecondary, fontSize = 14.sp)
+            ActionButton("Parar", modifier = Modifier.focusRequester(cancel), onClick = onCancel)
         }
     }
 }

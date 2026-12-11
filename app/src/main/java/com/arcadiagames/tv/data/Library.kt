@@ -148,6 +148,7 @@ object LibraryScanner {
         for (system in Systems.all) {
             result[system.id] = found[system.id].orEmpty()
                 .distinctBy { runCatching { it.file.canonicalPath }.getOrDefault(it.file.absolutePath) }
+                .map { ScrapedMedia.fill(it) }
                 .sortedBy { it.title.lowercase() }
         }
         return Library(result)

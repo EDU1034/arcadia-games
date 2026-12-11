@@ -11,6 +11,9 @@ import com.arcadiagames.tv.data.Library
 import com.arcadiagames.tv.data.LibraryScanner
 import com.arcadiagames.tv.data.RecentStore
 import com.arcadiagames.tv.data.RomPreparer
+import com.arcadiagames.tv.data.ScrapedMedia
+import com.arcadiagames.tv.data.Scraper
+import kotlinx.coroutines.Job
 import com.arcadiagames.tv.game.GameActivity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -22,7 +25,10 @@ sealed interface Screen {
     data object Home : Screen
     data object Systems : Screen
     data class System(val id: String) : Screen
+    data object Settings : Screen
 }
+
+data class ScrapeState(val done: Int, val total: Int, val current: String, val found: Int)
 
 data class DownloadState(val systemName: String, val progress: Float)
 
@@ -43,6 +49,11 @@ class AppState(private val context: Context, private val scope: CoroutineScope) 
 
     val stack = mutableStateListOf<Screen>(Screen.Home)
     val current: Screen get() = stack.last()
+
+    var scrape by mutableStateOf<ScrapeState?>(null)
+        private set
+    private var scrapeJob: Job? = null
+    val scraper = Scraper(context)
 
     private val recent = RecentStore(context)
     private val cores = CoreManager(context)
@@ -132,6 +143,55 @@ class AppState(private val context: Context, private val scope: CoroutineScope) 
             recent.add(game.id)
             recentIds = recent.ids()
             GameActivity.start(context, system.id, path, game.file.absolutePath, game.title)
+        }
+    }
+
+    /** Busca capa, vídeo e sinopse no ScreenScraper para os jogos que ainda não têm. */
+    fun scrapeAll(onlyMissing: Boolean = true) {
+        if (scrapeJob != null) return
+        if (!scraper.hasDevKey) {
+            showMessage("O ScreenScraper ainda não está ativado neste APK (falta a chave de desenvolvedor).")
+            return
+        }
+        val games = library.all.filter { g ->
+            !onlyMissing || (!ScrapedMedia.hasScraped(g) && (g.cover == null || g.description == null || g.video == null))
+        }
+        if (games.isEmpty()) {
+            showMessage("Todos os jogos já têm capa e sinopse.")
+            return
+        }
+        scrapeJob = scope.launch {
+            var found = 0
+            var stopReason: String? = null
+            for ((i, game) in games.withIndex()) {
+                scrape = ScrapeState(i, games.size, game.title, found)
+                when (val r = runCatching { scraper.scrape(game) }.getOrDefault(Scraper.Result.NotFound)) {
+                    Scraper.Result.Found -> found++
+                    Scraper.Result.NotFound -> Unit
+                    is Scraper.Result.Stop -> { stopReason = r.reason }
+                }
+                if (stopReason != null) break
+                delay(1200) // respeita o limite de pedidos do ScreenScraper
+            }
+            scrape = null
+            scrapeJob = null
+            showMessage(stopReason ?: "Busca concluída: $found de ${games.size} jogos encontrados")
+            refreshNow()
+        }
+    }
+
+    fun cancelScrape() {
+        scrapeJob?.cancel()
+        scrapeJob = null
+        scrape = null
+        showMessage("Busca de capas interrompida")
+        refreshNow()
+    }
+
+    private fun refreshNow() {
+        scope.launch {
+            val lib = withContext(Dispatchers.IO) { LibraryScanner.scan(context) }
+            library = lib
         }
     }
 

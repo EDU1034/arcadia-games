@@ -13,7 +13,12 @@ android {
         minSdk = 23
         targetSdk = 35
         versionCode = 1
-        versionName = "0.1.0"
+        versionName = "0.2.0"
+
+        // Chave de desenvolvedor do ScreenScraper: vem dos segredos do GitHub (nunca fica no código).
+        fun secret(name: String) = (System.getenv(name) ?: "").replace("\\", "\\\\").replace("\"", "\\\"")
+        buildConfigField("String", "SS_DEVID", "\"${secret("SS_DEVID")}\"")
+        buildConfigField("String", "SS_DEVPASSWORD", "\"${secret("SS_DEVPASSWORD")}\"")
     }
 
     buildTypes {
@@ -34,6 +39,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     packaging {
