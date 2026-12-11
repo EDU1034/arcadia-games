@@ -1,0 +1,463 @@
+package com.arcadiagames.tv.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed as gridItemsIndexed
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.arcadiagames.tv.data.Game
+import com.arcadiagames.tv.data.GameSystem
+import com.arcadiagames.tv.data.Systems
+import com.arcadiagames.tv.game.SaveStore
+import kotlinx.coroutines.delay
+
+@Composable
+fun ArcadiaApp(state: AppState, onRequestPermission: () -> Unit) {
+    BackHandler(enabled = state.stack.size > 1) { state.back() }
+
+    Box(Modifier.fillMaxSize().background(ArcadiaColors.Background)) {
+        when {
+            !state.hasPermission -> PermissionScreen(onRequestPermission)
+            !state.scannedOnce -> CenterMessage("Carregando sua biblioteca…", "Procurando jogos na pasta Arcadia.")
+            else -> Column(Modifier.fillMaxSize()) {
+                Box(Modifier.weight(1f)) {
+                    when (val screen = state.current) {
+                        Screen.Home -> HomeScreen(state)
+                        Screen.Systems -> SystemsScreen(state)
+                        is Screen.System -> SystemScreen(state, screen.id)
+                    }
+                }
+                when (state.current) {
+                    is Screen.System -> HintBar("A / ✕" to "jogar", "B / ○" to "voltar", "L1 R1" to "trocar sistema")
+                    else -> HintBar("A / ✕" to "abrir", "B / ○" to "voltar", "↑" to "menu")
+                }
+            }
+        }
+
+        state.download?.let { DownloadOverlay(it) }
+        state.message?.let { msg ->
+            Box(Modifier.fillMaxSize().padding(bottom = 64.dp), contentAlignment = Alignment.BottomCenter) {
+                Text(
+                    msg,
+                    color = Color.White,
+                    fontSize = 17.sp,
+                    modifier = Modifier
+                        .background(Color(0xE6000000), RoundedCornerShape(10.dp))
+                        .padding(horizontal = 22.dp, vertical = 12.dp),
+                )
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- cabeçalho
+
+@Composable
+private fun Header(state: AppState, selected: Screen) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 56.dp, vertical = 24.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ArcadiaLogo()
+        Spacer(Modifier.width(36.dp))
+        NavItem("Início", selected == Screen.Home) { state.open(Screen.Home) }
+        NavItem("Sistemas", selected != Screen.Home) { state.open(Screen.Systems) }
+        Spacer(Modifier.weight(1f))
+        NavItem(if (state.scanning) "Atualizando…" else "Atualizar biblioteca", false) { state.refresh() }
+    }
+}
+
+@Composable
+private fun NavItem(label: String, selected: Boolean, onClick: () -> Unit) {
+    FocusBox(shape = RoundedCornerShape(8.dp), focusedScale = 1f, onClick = onClick) { focused ->
+        Text(
+            label,
+            color = if (selected || focused) Color.White else ArcadiaColors.TextSecondary,
+            fontSize = 16.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            modifier = Modifier
+                .background(if (focused) ArcadiaColors.Chip else Color.Transparent)
+                .padding(horizontal = 14.dp, vertical = 8.dp),
+        )
+    }
+}
+
+// ---------------------------------------------------------------- início
+
+@Composable
+fun HomeScreen(state: AppState) {
+    val lib = state.library
+    if (lib.isEmpty) {
+        Column(Modifier.fillMaxSize()) {
+            Header(state, Screen.Home)
+            EmptyLibrary(state)
+        }
+        return
+    }
+    val recents = state.recentGames
+    val initial = recents.firstOrNull() ?: lib.all.firstOrNull { it.video != null } ?: lib.all.first()
+    var focusedGame by remember { mutableStateOf(initial) }
+    val firstCard = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        delay(120)
+        runCatching { firstCard.requestFocus() }
+    }
+
+    Column(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxWidth().height(350.dp).background(ArcadiaColors.Surface)) {
+            GamePreview(
+                focusedGame,
+                Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 84.dp, end = 56.dp)
+                    .size(width = 448.dp, height = 252.dp)
+                    .clip(RoundedCornerShape(14.dp)),
+            )
+            Header(state, Screen.Home)
+            Column(
+                Modifier.padding(start = 56.dp, top = 104.dp).width(600.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(metaLine(focusedGame.system, focusedGame), color = ArcadiaColors.AccentLight, fontSize = 13.sp, letterSpacing = 1.sp)
+                Text(focusedGame.title, color = Color.White, fontSize = 44.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 48.sp)
+                Text(
+                    focusedGame.description ?: "Aperte A para jogar.",
+                    color = ArcadiaColors.TextSecondary,
+                    fontSize = 15.sp,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
+                    lineHeight = 22.sp,
+                )
+            }
+        }
+        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 24.dp)) {
+            var first = true
+            if (recents.isNotEmpty()) {
+                val requester = firstCard
+                first = false
+                item(key = "recent") {
+                    GameRow("Continuar jogando", recents, requester, onFocus = { focusedGame = it }) { state.play(it) }
+                }
+            }
+            Systems.all.forEach { system ->
+                val games = lib.games(system.id)
+                if (games.isNotEmpty()) {
+                    val requester = if (first) firstCard else null
+                    first = false
+                    item(key = system.id) {
+                        GameRow(system.name, games.take(40), requester, onFocus = { focusedGame = it }) { state.play(it) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GameRow(
+    title: String,
+    games: List<Game>,
+    firstRequester: FocusRequester?,
+    onFocus: (Game) -> Unit,
+    onClick: (Game) -> Unit,
+) {
+    Column(Modifier.padding(top = 16.dp)) {
+        Text(title, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 56.dp))
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 56.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            itemsIndexed(games, key = { _, g -> g.id }) { index, game ->
+                val mod = if (index == 0 && firstRequester != null) Modifier.focusRequester(firstRequester) else Modifier
+                GameCard(game, mod, onFocused = { onFocus(game) }, onClick = { onClick(game) })
+            }
+        }
+    }
+}
+
+@Composable
+private fun GameCard(game: Game, modifier: Modifier = Modifier, onFocused: () -> Unit, onClick: () -> Unit) {
+    Column(Modifier.width(132.dp)) {
+        FocusBox(modifier.width(132.dp).height(180.dp), onFocused = onFocused, onClick = onClick) {
+            GameArt(game, Modifier.fillMaxSize())
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(game.title, color = ArcadiaColors.TextSecondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+private fun EmptyLibrary(state: AppState) {
+    val button = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        delay(120)
+        runCatching { button.requestFocus() }
+    }
+    CenterMessage(
+        "Sua biblioteca está vazia",
+        "Copie seus jogos para a pasta Arcadia/roms na memória do aparelho, uma pasta para cada sistema " +
+            "(por exemplo, Arcadia/roms/snes para Super Nintendo). Depois aperte Atualizar biblioteca.",
+    ) {
+        ActionButton("Atualizar biblioteca", primary = true, modifier = Modifier.focusRequester(button)) { state.refresh() }
+    }
+}
+
+// ---------------------------------------------------------------- sistemas
+
+@Composable
+fun SystemsScreen(state: AppState) {
+    val lib = state.library
+    var focused by remember { mutableStateOf(Systems.all.firstOrNull { lib.games(it.id).isNotEmpty() } ?: Systems.all.first()) }
+    val firstTile = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        delay(120)
+        runCatching { firstTile.requestFocus() }
+    }
+    val previewGame = lib.games(focused.id).let { games -> games.firstOrNull { it.video != null } ?: games.firstOrNull() }
+
+    Column(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxWidth().height(290.dp).background(ArcadiaColors.Surface)) {
+            GamePreview(
+                previewGame,
+                Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 84.dp, end = 56.dp)
+                    .size(width = 352.dp, height = 198.dp)
+                    .clip(RoundedCornerShape(12.dp)),
+            )
+            Header(state, Screen.Systems)
+            Column(Modifier.padding(start = 56.dp, top = 110.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("${focused.manufacturer.uppercase()} · ${focused.year} · ${focused.bits}", color = ArcadiaColors.AccentLight, fontSize = 13.sp, letterSpacing = 1.sp)
+                Text(focused.name, color = Color.White, fontSize = 44.sp, fontWeight = FontWeight.Bold)
+                val count = lib.games(focused.id).size
+                Text(
+                    if (count == 0) "Nenhum jogo ainda · copie para Arcadia/roms/${focused.id}" else "$count jogos",
+                    color = ArcadiaColors.TextSecondary,
+                    fontSize = 15.sp,
+                )
+            }
+        }
+        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 24.dp)) {
+            var first = true
+            Systems.manufacturers.forEach { maker ->
+                val group = Systems.all.filter { it.manufacturer == maker }
+                if (group.isEmpty()) return@forEach
+                val requester = if (first) firstTile else null
+                first = false
+                item(key = maker) {
+                    Column(Modifier.padding(top = 16.dp)) {
+                        Text(maker, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 56.dp))
+                        LazyRow(
+                            contentPadding = PaddingValues(horizontal = 56.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        ) {
+                            itemsIndexed(group, key = { _, s -> s.id }) { index, system ->
+                                val mod = if (index == 0 && requester != null) Modifier.focusRequester(requester) else Modifier
+                                SystemTile(system, lib.games(system.id).size, mod, onFocused = { focused = system }) {
+                                    if (lib.games(system.id).isEmpty()) {
+                                        state.showMessage("Copie os jogos de ${system.name} para Arcadia/roms/${system.id} e atualize a biblioteca.")
+                                    } else {
+                                        state.open(Screen.System(system.id))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SystemTile(system: GameSystem, count: Int, modifier: Modifier, onFocused: () -> Unit, onClick: () -> Unit) {
+    FocusBox(modifier.width(190.dp).height(88.dp), onFocused = onFocused, onClick = onClick) {
+        Column(
+            Modifier.fillMaxSize().background(Color(system.color)).padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(system.name, color = if (count > 0) Color.White else ArcadiaColors.TextMuted, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 2, lineHeight = 19.sp)
+            Text(if (count == 1) "1 jogo" else "$count jogos", color = Color(0xB3FFFFFF), fontSize = 12.sp)
+        }
+    }
+}
+
+// ---------------------------------------------------------------- dentro de um sistema
+
+@Composable
+fun SystemScreen(state: AppState, systemId: String) {
+    val system = Systems.byId(systemId) ?: return
+    val games = state.library.games(systemId)
+    val withGames = Systems.all.filter { state.library.games(it.id).isNotEmpty() }
+    val index = withGames.indexOfFirst { it.id == systemId }
+    val prev = if (index > 0) withGames[index - 1] else null
+    val next = if (index >= 0 && index < withGames.lastIndex) withGames[index + 1] else null
+
+    var selected by remember(systemId) { mutableStateOf(games.firstOrNull()) }
+    val firstCard = remember(systemId) { FocusRequester() }
+    LaunchedEffect(systemId) {
+        delay(120)
+        runCatching { firstCard.requestFocus() }
+    }
+
+    Column(
+        Modifier
+            .fillMaxSize()
+            .onPreviewKeyEvent { event ->
+                if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                when (event.key) {
+                    Key.ButtonL1 -> { prev?.let { state.replace(Screen.System(it.id)) }; true }
+                    Key.ButtonR1 -> { next?.let { state.replace(Screen.System(it.id)) }; true }
+                    else -> false
+                }
+            },
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 56.dp, vertical = 24.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ArcadiaLogo()
+            Spacer(Modifier.weight(1f))
+            Text(prev?.let { "‹ L1  ${it.name}" } ?: "", color = ArcadiaColors.TextMuted, fontSize = 14.sp)
+            Spacer(Modifier.width(16.dp))
+            Text(system.name, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.width(16.dp))
+            Text(next?.let { "${it.name}  R1 ›" } ?: "", color = ArcadiaColors.TextMuted, fontSize = 14.sp)
+        }
+
+        if (games.isEmpty()) {
+            CenterMessage("Nenhum jogo de ${system.name}", "Copie os jogos para Arcadia/roms/${system.id}." + (system.biosNote?.let { "\n$it." } ?: ""))
+            return@Column
+        }
+
+        val game = selected ?: games.first()
+        val hasSave = remember(game.id) { SaveStore(game.system, game.file).hasState() }
+        Row(
+            Modifier
+                .padding(horizontal = 56.dp)
+                .fillMaxWidth()
+                .height(250.dp)
+                .background(ArcadiaColors.Surface, RoundedCornerShape(14.dp))
+                .padding(18.dp),
+            horizontalArrangement = Arrangement.spacedBy(26.dp),
+        ) {
+            GamePreview(game, Modifier.size(width = 380.dp, height = 214.dp).clip(RoundedCornerShape(10.dp)))
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(metaLine(system, game), color = ArcadiaColors.AccentLight, fontSize = 13.sp, letterSpacing = 1.sp)
+                Text(game.title, color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    game.description ?: "Sem sinopse ainda. Adicione um gamelist.xml (gerado pelo Skraper) para ver a sinopse completa aqui.",
+                    color = ArcadiaColors.TextSecondary,
+                    fontSize = 15.sp,
+                    lineHeight = 22.sp,
+                    maxLines = 5,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (hasSave) Chip("Progresso salvo · continua de onde parou")
+                    game.developer?.let { Chip(it) }
+                }
+            }
+        }
+
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(8),
+            modifier = Modifier.weight(1f),
+            contentPadding = PaddingValues(horizontal = 56.dp, vertical = 18.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            gridItemsIndexed(games, key = { _, g -> g.id }) { i, g ->
+                val mod = if (i == 0) Modifier.focusRequester(firstCard) else Modifier
+                Column {
+                    FocusBox(mod.fillMaxWidth().height(170.dp), onFocused = { selected = g }, onClick = { state.play(g) }) {
+                        GameArt(g, Modifier.fillMaxSize())
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Text(g.title, color = ArcadiaColors.TextSecondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- outras telas
+
+@Composable
+private fun PermissionScreen(onRequestPermission: () -> Unit) {
+    val button = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        delay(120)
+        runCatching { button.requestFocus() }
+    }
+    CenterMessage(
+        "Bem-vindo ao Arcadia Games",
+        "Para encontrar seus jogos, o app precisa de acesso aos arquivos do aparelho. " +
+            "Na próxima tela, ative a permissão para o Arcadia Games e volte.",
+    ) {
+        ActionButton("Permitir acesso aos arquivos", primary = true, modifier = Modifier.focusRequester(button), onClick = onRequestPermission)
+    }
+}
+
+@Composable
+private fun DownloadOverlay(download: DownloadState) {
+    Box(Modifier.fillMaxSize().background(Color(0xD90D0D12)), contentAlignment = Alignment.Center) {
+        Column(
+            Modifier.width(460.dp).background(ArcadiaColors.Surface, RoundedCornerShape(16.dp)).padding(28.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Text("PREPARANDO O EMULADOR", color = ArcadiaColors.AccentLight, fontSize = 13.sp, letterSpacing = 2.sp)
+            Text(download.systemName, color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+            LinearProgressIndicator(
+                progress = { download.progress },
+                modifier = Modifier.fillMaxWidth().height(6.dp),
+                color = ArcadiaColors.Accent,
+                trackColor = ArcadiaColors.Chip,
+            )
+            Text(
+                "Baixando só desta vez (${(download.progress * 100).toInt()}%). Depois funciona sem internet.",
+                color = ArcadiaColors.TextSecondary,
+                fontSize = 14.sp,
+            )
+        }
+    }
+}

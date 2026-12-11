@@ -1,0 +1,33 @@
+package com.arcadiagames.tv.game
+
+import com.arcadiagames.tv.data.ArcadiaPaths
+import com.arcadiagames.tv.data.GameSystem
+import java.io.File
+
+/**
+ * Progresso dos jogos, guardado em Arcadia/saves/<sistema>/ para o usuário poder fazer backup.
+ *  - .state = ponto exato onde parou (save state)
+ *  - .srm   = memória do cartucho (o "save" do próprio jogo)
+ */
+class SaveStore(system: GameSystem, rom: File) {
+    val dir: File = ArcadiaPaths.saves(system).apply { mkdirs() }
+    private val base = rom.nameWithoutExtension
+    private val stateFile = File(dir, "$base.state")
+    private val sramFile = File(dir, "$base.srm")
+
+    fun hasState(): Boolean = stateFile.exists() && stateFile.length() > 0
+
+    fun readState(): ByteArray? = stateFile.takeIf { it.exists() && it.length() > 0 }?.readBytes()
+    fun readSram(): ByteArray? = sramFile.takeIf { it.exists() && it.length() > 0 }?.readBytes()
+
+    fun writeState(data: ByteArray) = writeSafely(stateFile, data)
+    fun writeSram(data: ByteArray) = writeSafely(sramFile, data)
+
+    private fun writeSafely(target: File, data: ByteArray) {
+        if (data.isEmpty()) return
+        val tmp = File(target.parentFile, target.name + ".tmp")
+        tmp.writeBytes(data)
+        if (target.exists()) target.delete()
+        tmp.renameTo(target)
+    }
+}

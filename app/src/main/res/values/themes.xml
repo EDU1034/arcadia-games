@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="arcadia_bg">#FF0D0D12</color>
+
+    <style name="Theme.Arcadia" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/arcadia_bg</item>
+        <item name="android:statusBarColor">@color/arcadia_bg</item>
+        <item name="android:navigationBarColor">@color/arcadia_bg</item>
+    </style>
+
+    <style name="Theme.Arcadia.Game">
+        <item name="android:windowFullscreen">true</item>
+        <item name="android:windowBackground">@android:color/black</item>
+    </style>
+
+    <style name="Theme.Arcadia.Translucent">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowFullscreen">true</item>
+        <item name="android:backgroundDimEnabled">false</item>
+        <item name="android:windowAnimationStyle">@android:style/Animation.Translucent</item>
+    </style>
+</resources>

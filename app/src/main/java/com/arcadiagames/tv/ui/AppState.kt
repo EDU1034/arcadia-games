@@ -1,0 +1,131 @@
+package com.arcadiagames.tv.ui
+
+import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.arcadiagames.tv.data.CoreManager
+import com.arcadiagames.tv.data.Game
+import com.arcadiagames.tv.data.Library
+import com.arcadiagames.tv.data.LibraryScanner
+import com.arcadiagames.tv.data.RecentStore
+import com.arcadiagames.tv.data.RomPreparer
+import com.arcadiagames.tv.game.GameActivity
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+sealed interface Screen {
+    data object Home : Screen
+    data object Systems : Screen
+    data class System(val id: String) : Screen
+}
+
+data class DownloadState(val systemName: String, val progress: Float)
+
+class AppState(private val context: Context, private val scope: CoroutineScope) {
+
+    var hasPermission by mutableStateOf(false)
+    var library by mutableStateOf(Library.EMPTY)
+        private set
+    var scanning by mutableStateOf(false)
+        private set
+    var scannedOnce by mutableStateOf(false)
+        private set
+    var download by mutableStateOf<DownloadState?>(null)
+        private set
+    var message by mutableStateOf<String?>(null)
+        private set
+    private var recentIds by mutableStateOf(listOf<String>())
+
+    val stack = mutableStateListOf<Screen>(Screen.Home)
+    val current: Screen get() = stack.last()
+
+    private val recent = RecentStore(context)
+    private val cores = CoreManager(context)
+
+    val recentGames: List<Game> get() = recentIds.mapNotNull { library.find(it) }
+
+    fun open(screen: Screen) {
+        if (current == screen) return
+        if (screen == Screen.Home) {
+            stack.clear()
+            stack.add(Screen.Home)
+        } else {
+            stack.add(screen)
+        }
+    }
+
+    /** Troca a tela atual sem empilhar (usado no L1/R1 entre sistemas). */
+    fun replace(screen: Screen) {
+        stack[stack.lastIndex] = screen
+    }
+
+    fun back(): Boolean {
+        if (stack.size <= 1) return false
+        stack.removeAt(stack.lastIndex)
+        return true
+    }
+
+    fun onResumed() {
+        if (!hasPermission) return
+        if (!scannedOnce) refresh() else recentIds = recent.ids()
+    }
+
+    fun refresh() {
+        if (scanning) return
+        scanning = true
+        scope.launch {
+            val lib = withContext(Dispatchers.IO) {
+                val ok = LibraryScanner.ensureFolders()
+                if (!ok) null else LibraryScanner.scan()
+            }
+            if (lib == null) {
+                showMessage("Não foi possível criar a pasta Arcadia. Verifique a permissão de arquivos.")
+            } else {
+                library = lib
+                if (scannedOnce) showMessage("Biblioteca atualizada: ${lib.all.size} jogos")
+            }
+            recentIds = recent.ids()
+            scanning = false
+            scannedOnce = true
+        }
+    }
+
+    fun play(game: Game) {
+        if (download != null) return
+        scope.launch {
+            val system = game.system
+            if (!cores.isInstalled(system)) {
+                download = DownloadState(system.name, 0f)
+                val ok = runCatching {
+                    cores.download(system) { p -> download = DownloadState(system.name, p) }
+                }.isSuccess
+                download = null
+                if (!ok) {
+                    showMessage("Não foi possível baixar o emulador de ${system.name}. Verifique a internet e tente de novo.")
+                    return@launch
+                }
+            }
+            val path = withContext(Dispatchers.IO) { RomPreparer.prepare(context, game) }
+            if (path == null) {
+                showMessage("Não foi possível abrir o arquivo do jogo.")
+                return@launch
+            }
+            recent.add(game.id)
+            recentIds = recent.ids()
+            GameActivity.start(context, system.id, path, game.file.absolutePath, game.title)
+        }
+    }
+
+    fun showMessage(text: String) {
+        message = text
+        scope.launch {
+            delay(5000)
+            if (message == text) message = null
+        }
+    }
+}

@@ -1,0 +1,227 @@
+package com.arcadiagames.tv.game
+
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.os.Bundle
+import android.view.KeyEvent
+import android.view.MotionEvent
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.TextView
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.lifecycleScope
+import com.arcadiagames.tv.data.ArcadiaPaths
+import com.arcadiagames.tv.data.CoreManager
+import com.arcadiagames.tv.data.Systems
+import com.swordfish.libretrodroid.GLRetroView
+import com.swordfish.libretrodroid.GLRetroViewData
+import com.swordfish.libretrodroid.ShaderConfig
+import com.swordfish.libretrodroid.Variable
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+
+/**
+ * Tela do jogo: roda o emulador libretro embutido (LibretroDroid) em tela cheia.
+ * - Carrega automaticamente o último progresso salvo (continuar de onde parou).
+ * - Botão Voltar / Home do controle (ou Select + Start) abre o menu de pausa.
+ * - Ao sair, salva o progresso e a memória do cartucho.
+ */
+class GameActivity : ComponentActivity() {
+
+    private var retroView: GLRetroView? = null
+    private lateinit var saves: SaveStore
+    private var selectDown = false
+    private var startDown = false
+    private var loadingLabel: TextView? = null
+    @Volatile private var gameStarted = false
+
+    private val menuLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val action = result.data?.getStringExtra(GameMenuActivity.EXTRA_ACTION) ?: GameMenuActivity.ACTION_CONTINUE
+        if (result.resultCode == Activity.RESULT_OK) runAfterResume(action)
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        hideSystemBars()
+
+        val system = intent.getStringExtra(EXTRA_SYSTEM)?.let { Systems.byId(it) }
+        val gamePath = intent.getStringExtra(EXTRA_GAME_PATH)
+        val originalPath = intent.getStringExtra(EXTRA_ORIGINAL_PATH) ?: gamePath
+        if (system == null || gamePath == null || originalPath == null) {
+            finish()
+            return
+        }
+
+        saves = SaveStore(system, File(originalPath))
+        val coreFile = CoreManager(this).coreFile(system)
+        ArcadiaPaths.bios.mkdirs()
+
+        val data = GLRetroViewData(this).apply {
+            coreFilePath = coreFile.absolutePath
+            gameFilePath = gamePath
+            systemDirectory = ArcadiaPaths.bios.absolutePath
+            savesDirectory = saves.dir.absolutePath
+            variables = system.variables.map { Variable(it.key, it.value) }.toTypedArray()
+            saveRAMState = saves.readSram()
+            shader = ShaderConfig.Default
+            preferLowLatencyAudio = true
+            rumbleEventsEnabled = true
+        }
+
+        val view = GLRetroView(this, data).apply {
+            isFocusable = false
+            isFocusableInTouchMode = false
+        }
+        lifecycle.addObserver(view)
+        retroView = view
+
+        val root = FrameLayout(this)
+        root.addView(view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        val label = TextView(this).apply {
+            text = "Carregando ${intent.getStringExtra(EXTRA_TITLE).orEmpty()}…"
+            setTextColor(0xFFFFFFFF.toInt())
+            textSize = 20f
+            setBackgroundColor(0xFF0D0D12.toInt())
+            gravity = android.view.Gravity.CENTER
+        }
+        root.addView(label, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        loadingLabel = label
+        setContentView(root)
+
+        lifecycleScope.launch {
+            view.getGLRetroErrors().collect { code -> showErrorAndExit(code, system.biosNote) }
+        }
+        lifecycleScope.launch {
+            view.getGLRetroEvents().first { it is GLRetroView.GLRetroEvents.FrameRendered }
+            gameStarted = true
+            val state = withContext(Dispatchers.IO) { saves.readState() }
+            if (state != null) {
+                withContext(Dispatchers.IO) { runCatching { view.unserializeState(state) } }
+            }
+            loadingLabel?.let { root.removeView(it) }
+            loadingLabel = null
+        }
+    }
+
+    private fun showErrorAndExit(code: Int, biosNote: String?) {
+        val msg = when (code) {
+            GLRetroView.ERROR_LOAD_LIBRARY -> "Não foi possível iniciar o emulador."
+            GLRetroView.ERROR_LOAD_GAME -> "Não foi possível abrir o jogo." + (biosNote?.let { "\n$it" } ?: "")
+            GLRetroView.ERROR_GL_NOT_COMPATIBLE -> "Este aparelho não suporta este sistema."
+            GLRetroView.ERROR_SERIALIZATION -> "Não foi possível carregar o progresso salvo."
+            else -> "Ocorreu um erro no emulador."
+        }
+        Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
+        if (code != GLRetroView.ERROR_SERIALIZATION) finish()
+    }
+
+    private fun openMenu() {
+        menuLauncher.launch(Intent(this, GameMenuActivity::class.java).putExtra(GameMenuActivity.EXTRA_TITLE, intent.getStringExtra(EXTRA_TITLE)))
+    }
+
+    /** As ações do menu rodam depois que o jogo volta a rodar (o emulador precisa estar ativo). */
+    private fun runAfterResume(action: String) {
+        val view = retroView ?: return
+        lifecycleScope.launch {
+            delay(250)
+            when (action) {
+                GameMenuActivity.ACTION_SAVE -> {
+                    val ok = withContext(Dispatchers.IO) { runCatching { saves.writeState(view.serializeState()) }.isSuccess }
+                    Toast.makeText(this@GameActivity, if (ok) "Progresso salvo" else "Não foi possível salvar", Toast.LENGTH_SHORT).show()
+                }
+                GameMenuActivity.ACTION_LOAD -> {
+                    val state = withContext(Dispatchers.IO) { saves.readState() }
+                    if (state == null) {
+                        Toast.makeText(this@GameActivity, "Nenhum progresso salvo ainda", Toast.LENGTH_SHORT).show()
+                    } else {
+                        withContext(Dispatchers.IO) { runCatching { view.unserializeState(state) } }
+                    }
+                }
+                GameMenuActivity.ACTION_RESET -> view.reset()
+                GameMenuActivity.ACTION_QUIT -> finish()
+            }
+        }
+    }
+
+    override fun onStop() {
+        // Emulação já está pausada aqui: salva direto, sem passar pela thread do emulador.
+        retroView?.takeIf { gameStarted }?.let { view ->
+            runCatching { saves.writeSram(view.serializeSRAM(false)) }
+            runCatching { saves.writeState(view.serializeState(false)) }
+        }
+        super.onStop()
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val code = event.keyCode
+        val down = event.action == KeyEvent.ACTION_DOWN
+
+        when (code) {
+            KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_BUTTON_MODE, KeyEvent.KEYCODE_MENU -> {
+                if (event.action == KeyEvent.ACTION_UP) openMenu()
+                return true
+            }
+            KeyEvent.KEYCODE_BUTTON_SELECT -> selectDown = down
+            KeyEvent.KEYCODE_BUTTON_START -> startDown = down
+        }
+        if (selectDown && startDown) {
+            selectDown = false
+            startDown = false
+            openMenu()
+            return true
+        }
+
+        val view = retroView ?: return super.dispatchKeyEvent(event)
+        val handled = when (event.action) {
+            KeyEvent.ACTION_DOWN -> view.onKeyDown(code, event)
+            KeyEvent.ACTION_UP -> view.onKeyUp(code, event)
+            else -> false
+        }
+        return handled || super.dispatchKeyEvent(event)
+    }
+
+    override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
+        retroView?.onGenericMotionEvent(event)
+        return true
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) hideSystemBars()
+    }
+
+    private fun hideSystemBars() {
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        WindowInsetsControllerCompat(window, window.decorView).apply {
+            hide(WindowInsetsCompat.Type.systemBars())
+            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        }
+    }
+
+    companion object {
+        private const val EXTRA_SYSTEM = "system"
+        private const val EXTRA_GAME_PATH = "game_path"
+        private const val EXTRA_ORIGINAL_PATH = "original_path"
+        private const val EXTRA_TITLE = "title"
+
+        fun start(context: Context, systemId: String, gamePath: String, originalPath: String, title: String) {
+            context.startActivity(
+                Intent(context, GameActivity::class.java)
+                    .putExtra(EXTRA_SYSTEM, systemId)
+                    .putExtra(EXTRA_GAME_PATH, gamePath)
+                    .putExtra(EXTRA_ORIGINAL_PATH, originalPath)
+                    .putExtra(EXTRA_TITLE, title)
+            )
+        }
+    }
+}
