@@ -68,6 +68,7 @@ object HyperSpinScanner {
     data class Result(
         val games: Map<String, List<Game>>,
         val systemLogos: Map<String, File>,
+        val systemThemes: Map<String, File>,
         /** Sistemas do HyperSpin com jogos que o Arcadia ainda não roda (ex.: GameCube, Saturn). */
         val unsupported: Set<String>,
         val roots: List<File>,
@@ -94,7 +95,7 @@ object HyperSpinScanner {
 
     fun scan(volume: File): Result {
         val roots = findRoots(volume)
-        if (roots.isEmpty()) return Result(emptyMap(), emptyMap(), emptySet(), emptyList())
+        if (roots.isEmpty()) return Result(emptyMap(), emptyMap(), emptyMap(), emptySet(), emptyList())
 
         val games = HashMap<String, MutableList<Game>>()
         val unsupported = linkedSetOf<String>()
@@ -138,6 +139,8 @@ object HyperSpinScanner {
                 val boxes = mediaIndex(hsName, "Images/Artwork3", setOf("png", "jpg"))
                 val wheels = mediaIndex(hsName, "Images/Wheel", setOf("png"))
                 val art1 = mediaIndex(hsName, "Images/Artwork1", setOf("png", "jpg"))
+                val themes = mediaIndex(hsName, "Themes", setOf("zip"))
+                val defaultTheme = themes["default"]
 
                 for (file in files) {
                     val key = file.nameWithoutExtension.lowercase()
@@ -157,6 +160,7 @@ object HyperSpinScanner {
                             cover = boxes[key] ?: art1[key],
                             video = videos[key],
                             logo = wheels[key],
+                            theme = themes[key] ?: defaultTheme,
                         )
                     )
                 }
@@ -165,13 +169,16 @@ object HyperSpinScanner {
 
         // Logos dos sistemas (Main Menu do HyperSpin)
         val systemLogos = HashMap<String, File>()
+        val systemThemes = HashMap<String, File>()
         val menuWheels = mediaIndex("Main Menu", "Images/Wheel", setOf("png"))
+        val menuThemes = mediaIndex("Main Menu", "Themes", setOf("zip"))
         for ((hsLower, id) in SYSTEMS) {
             if (hsLower.startsWith("hacked")) continue
             menuWheels[hsLower]?.let { systemLogos.putIfAbsentCompat(id, it) }
+            menuThemes[hsLower]?.let { systemThemes.putIfAbsentCompat(id, it) }
         }
 
-        return Result(games, systemLogos, unsupported, roots)
+        return Result(games, systemLogos, systemThemes, unsupported, roots)
     }
 
     private fun collectRoms(dir: File, system: GameSystem?): List<File> {

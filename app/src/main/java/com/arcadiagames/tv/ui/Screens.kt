@@ -63,15 +63,16 @@ fun ArcadiaApp(state: AppState, onRequestPermission: () -> Unit) {
             !state.hasPermission -> PermissionScreen(onRequestPermission)
             !state.scannedOnce -> CenterMessage("Carregando sua biblioteca…", "Procurando jogos na pasta Arcadia.")
             else -> Column(Modifier.fillMaxSize()) {
+                val hs = state.hyperSpinStyle && !state.library.isEmpty
                 Box(Modifier.weight(1f)) {
                     when (val screen = state.current) {
-                        Screen.Home -> HomeScreen(state)
-                        Screen.Systems -> SystemsScreen(state)
-                        is Screen.System -> SystemScreen(state, screen.id)
+                        Screen.Home -> if (hs) HsMainMenu(state) else HomeScreen(state)
+                        Screen.Systems -> if (hs) HsMainMenu(state) else SystemsScreen(state)
+                        is Screen.System -> if (hs) HsSystemScreen(state, screen.id) else SystemScreen(state, screen.id)
                         Screen.Settings -> SettingsScreen(state)
                     }
                 }
-                when (state.current) {
+                if (hs && state.current != Screen.Settings) Unit else when (state.current) {
                     is Screen.System -> HintBar("A / ✕" to "jogar", "B / ○" to "voltar", "L1 R1" to "trocar sistema")
                     else -> HintBar("A / ✕" to "abrir", "B / ○" to "voltar", "↑" to "menu")
                 }
@@ -152,14 +153,19 @@ fun HomeScreen(state: AppState) {
 
     Column(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxWidth().height(350.dp).background(ArcadiaColors.Surface)) {
-            GamePreview(
-                focusedGame,
-                Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(top = 84.dp, end = 56.dp)
-                    .size(width = 448.dp, height = 252.dp)
-                    .clip(RoundedCornerShape(14.dp)),
-            )
+            if (focusedGame.theme != null) {
+                // Tema do HyperSpin adaptado ao destaque de streaming
+                ThemeBanner(focusedGame, Modifier.fillMaxSize())
+            } else {
+                GamePreview(
+                    focusedGame,
+                    Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(top = 84.dp, end = 56.dp)
+                        .size(width = 448.dp, height = 252.dp)
+                        .clip(RoundedCornerShape(14.dp)),
+                )
+            }
             Header(state, Screen.Home)
             Column(
                 Modifier.padding(start = 56.dp, top = 104.dp).width(600.dp),
@@ -390,17 +396,21 @@ fun SystemScreen(state: AppState, systemId: String) {
 
         val game = selected ?: games.first()
         val hasSave = remember(game.id) { SaveStore(game.system, game.file).hasState() }
-        Row(
+        Box(
             Modifier
                 .padding(horizontal = 56.dp)
                 .fillMaxWidth()
                 .height(250.dp)
-                .background(ArcadiaColors.Surface, RoundedCornerShape(14.dp))
-                .padding(18.dp),
+                .clip(RoundedCornerShape(14.dp))
+                .background(ArcadiaColors.Surface),
+        ) {
+        if (game.theme != null) ThemeBanner(game, Modifier.fillMaxSize())
+        Row(
+            Modifier.fillMaxSize().padding(18.dp),
             horizontalArrangement = Arrangement.spacedBy(26.dp),
         ) {
-            GamePreview(game, Modifier.size(width = 380.dp, height = 214.dp).clip(RoundedCornerShape(10.dp)))
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (game.theme == null) GamePreview(game, Modifier.size(width = 380.dp, height = 214.dp).clip(RoundedCornerShape(10.dp)))
+            Column(Modifier.width(if (game.theme != null) 560.dp else 680.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(metaLine(system, game), color = ArcadiaColors.AccentLight, fontSize = 13.sp, letterSpacing = 1.sp)
                 GameTitle(game, fontSize = 34.sp, logoHeight = 64.dp, maxLines = 1)
                 Text(
@@ -417,6 +427,7 @@ fun SystemScreen(state: AppState, systemId: String) {
                     game.developer?.let { Chip(it) }
                 }
             }
+        }
         }
 
         LazyVerticalGrid(
@@ -551,6 +562,12 @@ fun SettingsScreen(state: AppState) {
                 }
             }
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Estilo da tela", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    ActionButton("HyperSpin (roleta e temas)", primary = state.hyperSpinStyle) { state.setHyperSpinStyle(true) }
+                    ActionButton("Streaming", primary = !state.hyperSpinStyle) { state.setHyperSpinStyle(false) }
+                }
+                Spacer(Modifier.height(8.dp))
                 Text("Sua biblioteca", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
                 Chip("$total jogos")
                 Chip("$withCover com capa")

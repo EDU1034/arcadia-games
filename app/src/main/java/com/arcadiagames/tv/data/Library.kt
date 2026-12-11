@@ -19,6 +19,8 @@ data class Game(
     val video: File?,
     /** Logo do jogo (wheel do HyperSpin), mostrado no destaque no lugar do nome. */
     val logo: File? = null,
+    /** Tema do HyperSpin (.zip) deste jogo, ou o tema padrão do sistema. */
+    val theme: File? = null,
 ) {
     /** Identificador estável: sistema + caminho do arquivo (único entre memória interna e USB). */
     val id: String get() = "${system.id}:${file.absolutePath}"
@@ -30,6 +32,8 @@ data class Library(
     val bySystem: Map<String, List<Game>>,
     /** Logos dos sistemas (vindos do HyperSpin, quando houver). */
     val systemLogos: Map<String, File> = emptyMap(),
+    /** Temas do menu principal do HyperSpin, por sistema. */
+    val systemThemes: Map<String, File> = emptyMap(),
     /** Sistemas do HyperSpin com jogos que o Arcadia ainda não roda. */
     val unsupported: Set<String> = emptySet(),
 ) {
@@ -147,6 +151,7 @@ object LibraryScanner {
             found.getOrPut(system.id) { mutableListOf() }.addAll(dirs.flatMap { scanFolder(system, it) })
         }
         val systemLogos = HashMap<String, File>()
+        val systemThemes = HashMap<String, File>()
         val unsupported = linkedSetOf<String>()
         // HyperSpin (memória interna ou USB): usa jogos, base de dados, vídeos, capas e logos dele.
         val internal = Environment.getExternalStorageDirectory()
@@ -156,6 +161,7 @@ object LibraryScanner {
             runCatching { HyperSpinScanner.scan(volume) }.getOrNull()?.let { hs ->
                 hs.games.forEach { (id, games) -> found.getOrPut(id) { mutableListOf() }.addAll(games) }
                 hs.systemLogos.forEach { (id, f) -> if (!systemLogos.containsKey(id)) systemLogos[id] = f }
+                hs.systemThemes.forEach { (id, f) -> if (!systemThemes.containsKey(id)) systemThemes[id] = f }
                 unsupported.addAll(hs.unsupported)
                 hyperSpinRoots.addAll(hs.roots)
             }
@@ -173,7 +179,7 @@ object LibraryScanner {
                 .map { ScrapedMedia.fill(it) }
                 .sortedBy { it.title.lowercase() }
         }
-        return Library(result, systemLogos, unsupported)
+        return Library(result, systemLogos, systemThemes, unsupported)
     }
 
     private fun scanFolder(system: GameSystem, dir: File): List<Game> {

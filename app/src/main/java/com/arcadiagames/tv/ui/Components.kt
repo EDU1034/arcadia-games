@@ -221,7 +221,7 @@ fun GamePreview(game: Game?, modifier: Modifier = Modifier) {
 
 @OptIn(UnstableApi::class)
 @Composable
-fun VideoPreview(file: File, modifier: Modifier = Modifier) {
+fun VideoPreview(file: File, modifier: Modifier = Modifier, fill: Boolean = false) {
     val context = LocalContext.current
     val player = remember {
         ExoPlayer.Builder(context).build().apply {
@@ -239,12 +239,10 @@ fun VideoPreview(file: File, modifier: Modifier = Modifier) {
     }
     AndroidView(
         factory = { ctx ->
-            PlayerView(ctx).apply {
-                useController = false
-                resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+            (android.view.LayoutInflater.from(ctx).inflate(com.arcadiagames.tv.R.layout.texture_player, null) as PlayerView).apply {
+                resizeMode = if (fill) AspectRatioFrameLayout.RESIZE_MODE_FILL else AspectRatioFrameLayout.RESIZE_MODE_ZOOM
                 isFocusable = false
                 isFocusableInTouchMode = false
-                setShutterBackgroundColor(android.graphics.Color.TRANSPARENT)
                 this.player = player
             }
         },

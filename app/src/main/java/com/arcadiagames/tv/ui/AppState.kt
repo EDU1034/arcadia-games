@@ -56,6 +56,17 @@ class AppState(private val context: Context, private val scope: CoroutineScope) 
     private var scrapeJob: Job? = null
     val scraper = Scraper(context)
 
+    private val uiPrefs = context.getSharedPreferences("arcadia_ui", Context.MODE_PRIVATE)
+    /** Estilo da interface: roleta e temas do HyperSpin, ou streaming (estilo Netflix). */
+    var hyperSpinStyle by mutableStateOf(uiPrefs.getBoolean("hyperspin_style", false))
+        private set
+    fun setHyperSpinStyle(on: Boolean) {
+        hyperSpinStyle = on
+        uiPrefs.edit().putBoolean("hyperspin_style", on).apply()
+    }
+    var hsMenuIndex = 0
+    val hsGameIndex = HashMap<String, Int>()
+
     private val recent = RecentStore(context)
     private val cores = CoreManager(context)
 
