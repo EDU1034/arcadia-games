@@ -10,6 +10,7 @@ import com.arcadiagames.tv.data.ExternalLauncher
 import com.arcadiagames.tv.data.Game
 import com.arcadiagames.tv.data.Library
 import com.arcadiagames.tv.data.LibraryScanner
+import com.arcadiagames.tv.data.Systems
 import com.arcadiagames.tv.data.RecentStore
 import com.arcadiagames.tv.data.RomPreparer
 import com.arcadiagames.tv.data.ScrapedMedia
@@ -140,6 +141,7 @@ class AppState(private val context: Context, private val scope: CoroutineScope) 
                 showMessage("Não foi possível criar a pasta Arcadia. Verifique a permissão de arquivos.")
             } else {
                 library = lib
+                prepareEmulators(lib)
                 val usb = lib.all.count { it.onUsb }
                 val detail = if (usb > 0) " ($usb no pen drive)" else ""
                 if (scannedOnce) showMessage((reason?.let { "$it · " } ?: "") + "Biblioteca atualizada: ${lib.all.size} jogos$detail")
@@ -147,6 +149,30 @@ class AppState(private val context: Context, private val scope: CoroutineScope) 
             recentIds = recent.ids()
             scanning = false
             scannedOnce = true
+        }
+    }
+
+    private var preparing = false
+
+    /** Baixa sozinho, em segundo plano, os emuladores de todos os sistemas que têm jogos. */
+    private fun prepareEmulators(lib: Library) {
+        if (preparing) return
+        val missing = lib.bySystem.filter { it.value.isNotEmpty() }.keys
+            .mapNotNull { Systems.byId(it) }
+            .filter { !it.externalOnly && it.core.isNotEmpty() && !cores.isInstalled(it) }
+            .distinctBy { it.core to it.buildbot }
+        if (missing.isEmpty()) return
+        preparing = true
+        scope.launch {
+            var done = 0
+            for (system in missing) {
+                showMessage("Preparando os emuladores (${done + 1} de ${missing.size}): ${system.name}…")
+                runCatching { cores.download(system) {} }
+                runCatching { if (!cores.hasAssets(system)) cores.downloadAssets(system) {} }
+                done++
+            }
+            showMessage("Emuladores prontos: ${missing.size} sistemas configurados.")
+            preparing = false
         }
     }
 

@@ -28,6 +28,8 @@ data class GameSystem(
     val heavy: Boolean = false,
     /** Sistema que só existe no HyperSpin: roda num emulador separado (sem core embutido). */
     val externalOnly: Boolean = false,
+    /** Core vem do buildbot oficial do libretro (em vez do LemuroidCores). */
+    val buildbot: Boolean = false,
 ) {
     val coreFile: String get() = "lib${core}_libretro_android.so"
 

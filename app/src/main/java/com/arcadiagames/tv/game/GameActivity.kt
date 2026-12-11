@@ -18,6 +18,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.lifecycleScope
 import com.arcadiagames.tv.data.ArcadiaPaths
 import com.arcadiagames.tv.data.CoreManager
+import com.arcadiagames.tv.data.GameSystem
 import com.arcadiagames.tv.data.Systems
 import com.swordfish.libretrodroid.GLRetroView
 import com.swordfish.libretrodroid.GLRetroViewData
@@ -54,7 +55,12 @@ class GameActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         hideSystemBars()
 
-        val system = intent.getStringExtra(EXTRA_SYSTEM)?.let { Systems.byId(it) }
+        val system = intent.getStringExtra(EXTRA_SYSTEM)?.let { id ->
+            Systems.byId(id) ?: intent.getStringExtra(EXTRA_CORE)?.let { core ->
+                GameSystem(id, intent.getStringExtra(EXTRA_TITLE).orEmpty(), "", 0, "", emptySet(), core, 0xFF000000,
+                    extractZip = false, buildbot = intent.getBooleanExtra(EXTRA_BUILDBOT, false))
+            }
+        }
         val gamePath = intent.getStringExtra(EXTRA_GAME_PATH)
         val originalPath = intent.getStringExtra(EXTRA_ORIGINAL_PATH) ?: gamePath
         if (system == null || gamePath == null || originalPath == null) {
@@ -215,10 +221,15 @@ class GameActivity : ComponentActivity() {
         private const val EXTRA_ORIGINAL_PATH = "original_path"
         private const val EXTRA_TITLE = "title"
         private const val EXTRA_FRESH = "fresh"
+        private const val EXTRA_CORE = "core"
+        private const val EXTRA_BUILDBOT = "buildbot"
 
         fun start(context: Context, systemId: String, gamePath: String, originalPath: String, title: String, fresh: Boolean = false) {
+            val sys = Systems.byId(systemId)
             context.startActivity(
                 Intent(context, GameActivity::class.java)
+                    .putExtra(EXTRA_CORE, sys?.core)
+                    .putExtra(EXTRA_BUILDBOT, sys?.buildbot == true)
                     .putExtra(EXTRA_FRESH, fresh)
                     .putExtra(EXTRA_SYSTEM, systemId)
                     .putExtra(EXTRA_GAME_PATH, gamePath)

@@ -138,18 +138,17 @@ object HyperSpinScanner {
             val ini = roots.firstNotNullOfOrNull { r ->
                 childIgnoreCase(r, "Settings_Android")?.let { childIgnoreCase(it, "$hsName.ini") }
             }?.let { ExternalLauncher.readIni(it) }
-            val builtIn = SYSTEMS[hsName.lowercase()]?.let { Systems.byId(it) }
+            val mapped = SYSTEMS[hsName.lowercase()]?.let { Systems.byId(it) }
             val iniLauncher = ini?.launcher
-
-            // Como abrir: MAME4droid sempre por fora (as ROMs são do formato dele, 0.139);
-            // sistemas que o Arcadia emula por dentro continuam por dentro; o resto, no app configurado.
-            val launcher: ExternalLauncher? = when {
-                iniLauncher?.isMame4droid == true -> iniLauncher
-                builtIn != null -> null
-                else -> iniLauncher
-            }
+            // Emulador embutido baixado do buildbot do libretro (MAME 0.139, Dreamcast, Saturn, MSX...).
+            // Os sistemas que o Arcadia já emula (SNES, PS1...) ficam com o emulador testado;
+            // arcade (MAME, CPS, Neo Geo) vai para o MAME 2010 por causa do formato das ROMs.
+            val embedded = embeddedCore(hsName, ini)?.takeIf { mapped == null || it.core == "mame2010" }
+            val builtIn = if (embedded != null) null else mapped
+            // Só abre num app separado se não houver emulador embutido para o sistema.
+            val launcher: ExternalLauncher? = if (embedded != null || builtIn != null) null else iniLauncher
             val romDir = resolveRomDir(roots, hsName, ini?.romPath)
-            if (builtIn == null && launcher == null) {
+            if (builtIn == null && embedded == null && launcher == null) {
                 if (romDir != null && hasAnyFile(romDir)) unsupported.add(hsName)
                 continue
             }
@@ -160,10 +159,11 @@ object HyperSpinScanner {
                     ?.let { childIgnoreCase(it, "$hsName.xml") }?.takeIf { it.exists() }
             }?.let { parseDatabase(it) }.orEmpty()
 
-            val system = builtIn ?: extraSystems.getOrPut(slug(hsName)) { dynamicSystem(hsName, ini) }
+            val system = builtIn ?: extraSystems.getOrPut(slug(hsName)) { dynamicSystem(hsName, ini, embedded) }
             hsToId[hsName.lowercase()] = system.id
-            val extensions = (if (launcher != null) ini?.extensions.orEmpty() else emptySet())
+            val extensions = (if (builtIn == null) system.extensions else emptySet())
                 .ifEmpty { builtIn?.extensions ?: DEFAULT_EXT }
+            val arcade = embedded?.core == "mame2010" || iniLauncher?.isMame4droid == true
 
             val ownFolder = roots.any { r ->
                 childIgnoreCase(r, "Roms")?.let { childIgnoreCase(it, hsName) }?.let { own ->
@@ -175,13 +175,13 @@ object HyperSpinScanner {
             }
             // Pasta compartilhada (Classics, SNK Neo Geo) ou arcade: só os jogos listados na base de dados,
             // como o HyperSpin faz (esconde BIOS, clones e jogos de outras coleções).
-            val files = if (db.isNotEmpty() && (!ownFolder || launcher?.isMame4droid == true)) {
+            val files = if (db.isNotEmpty() && (!ownFolder || arcade)) {
                 all.filter { it.nameWithoutExtension.lowercase() in db }
             } else all
             if (files.isEmpty()) continue
 
             // Coleções que usam os jogos do MAME também usam as mídias dele quando não têm as próprias.
-            val mediaNames = listOf(hsName) + (if (launcher?.isMame4droid == true && !hsName.equals("MAME", true)) listOf("MAME") else emptyList())
+            val mediaNames = listOf(hsName) + (if (arcade && !hsName.equals("MAME", true)) listOf("MAME") else emptyList())
             fun idx(sub: String, exts: Set<String>): (String) -> File? {
                 val maps = mediaNames.map { mediaIndex(it, sub, exts) }
                 return { key -> maps.firstNotNullOfOrNull { it[key] } }
@@ -238,7 +238,37 @@ object HyperSpinScanner {
 
     private fun slug(name: String) = "hs_" + name.lowercase().replace(Regex("[^a-z0-9]+"), "_").trim('_')
 
-    private fun dynamicSystem(hsName: String, ini: IniSettings?): GameSystem {
+    /** Core embutido para um sistema do HyperSpin. */
+    data class Embedded(val core: String, val extensions: Set<String>, val heavy: Boolean = false, val biosNote: String? = null)
+
+    fun embeddedCore(hsName: String, ini: IniSettings?): Embedded? {
+        val n = hsName.lowercase()
+        val arcadeNames = listOf("mame", "classics", "zinc", "capcom cps", "capcom play system", "cave", "shmupmame", "pacmame")
+        val neoGeoArcade = n.contains("neo geo") && !n.contains("pocket") && !n.contains(" cd")
+        return when {
+            // MAME 2010 = romset 0.139, o mesmo do MAME4droid que o HyperSpin para Android usa.
+            ini?.launcher?.isMame4droid == true || arcadeNames.any { n.contains(it) } || neoGeoArcade ->
+                Embedded("mame2010", setOf("zip", "7z"), biosNote = "Jogos no formato MAME 0.139 (o mesmo do MAME4droid). Neo Geo precisa do neogeo.zip na mesma pasta.")
+            n.contains("dreamcast") || n.contains("naomi") || n.contains("atomiswave") ->
+                Embedded("flycast", setOf("cdi", "gdi", "chd", "cue", "zip", "7z", "lst", "dat"), heavy = true)
+            n.contains("saturn") || n.contains("st-v") ->
+                Embedded("mednafen_saturn", setOf("cue", "chd", "iso", "ccd", "m3u", "mds", "zip"), heavy = true,
+                    biosNote = "Coloque sega_101.bin e mpr-17933.bin na pasta Arcadia/bios")
+            n.contains("msx") ->
+                Embedded("bluemsx", setOf("rom", "mx1", "mx2", "dsk", "cas", "zip"),
+                    biosNote = "O blueMSX precisa das pastas Machines e Databases dentro de Arcadia/bios")
+            n.contains("gamecube") || n == "nintendo wii" ->
+                Embedded("dolphin", setOf("iso", "gcm", "gcz", "rvz", "ciso", "wbfs"), heavy = true)
+            // Qualquer outro sistema configurado com um core do RetroArch: usa o mesmo core, embutido.
+            ini?.launcher?.isRetroArch == true && ini.launcher.retroArchCore != null -> {
+                val core = ini.launcher.retroArchCore.removeSuffix(".so").removeSuffix("_libretro_android").removeSuffix("_libretro")
+                Embedded(core, ini.extensions.ifEmpty { DEFAULT_EXT })
+            }
+            else -> null
+        }
+    }
+
+    private fun dynamicSystem(hsName: String, ini: IniSettings?, embedded: Embedded?): GameSystem {
         val lower = hsName.lowercase()
         val maker = when {
             lower.startsWith("sega") -> "Sega"
@@ -255,8 +285,10 @@ object HyperSpinScanner {
         }
         return GameSystem(
             id = slug(hsName), name = hsName, manufacturer = maker, year = 0, bits = "",
-            extensions = ini?.extensions?.ifEmpty { null } ?: DEFAULT_EXT,
-            core = "", color = color, extractZip = false, externalOnly = true,
+            extensions = embedded?.extensions ?: ini?.extensions?.ifEmpty { null } ?: DEFAULT_EXT,
+            core = embedded?.core ?: "", color = color, extractZip = false,
+            externalOnly = embedded == null, buildbot = embedded != null,
+            heavy = embedded?.heavy ?: false, biosNote = embedded?.biosNote,
         )
     }
 

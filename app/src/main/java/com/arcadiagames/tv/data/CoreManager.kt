@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Build
 import android.os.Process
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.net.HttpURLConnection
@@ -25,14 +26,41 @@ class CoreManager(private val context: Context) {
         }
 
     fun coreFile(system: GameSystem): File =
-        File(context.filesDir, "cores/$CORES_VERSION/$abi/${system.coreFile}")
+        if (system.buildbot) File(context.filesDir, "cores/buildbot/$abi/${system.coreFile}")
+        else File(context.filesDir, "cores/$CORES_VERSION/$abi/${system.coreFile}")
 
     fun isInstalled(system: GameSystem): Boolean = coreFile(system).let { it.exists() && it.length() > 0 }
 
-    suspend fun download(system: GameSystem, onProgress: (Float) -> Unit): File = withContext(Dispatchers.IO) {
+    suspend fun download(system: GameSystem, onProgress: (Float) -> Unit): File = lock.withLock { downloadLocked(system, onProgress) }
+
+    private suspend fun downloadLocked(system: GameSystem, onProgress: (Float) -> Unit): File = withContext(Dispatchers.IO) {
         val dest = coreFile(system)
         if (dest.exists() && dest.length() > 0) return@withContext dest
         dest.parentFile?.mkdirs()
+
+        if (system.buildbot) {
+            // Buildbot oficial do libretro: o core vem compactado em .zip.
+            val folder = if (abi.startsWith("arm64")) "arm64-v8a" else if (abi.startsWith("x86_64")) "x86_64" else if (abi.startsWith("x86")) "x86" else "armeabi-v7a"
+            val url = "https://buildbot.libretro.com/nightly/android/latest/$folder/${system.core}_libretro_android.so.zip"
+            val zip = File(dest.parentFile, dest.name + ".zip.part")
+            val tmp = File(dest.parentFile, dest.name + ".part")
+            try {
+                fetch(url, zip, onProgress)
+                java.util.zip.ZipInputStream(zip.inputStream().buffered()).use { input ->
+                    while (true) {
+                        val entry = input.nextEntry ?: break
+                        if (!entry.isDirectory && entry.name.endsWith(".so")) {
+                            tmp.outputStream().use { input.copyTo(it) }
+                            break
+                        }
+                    }
+                }
+                if (tmp.length() < 1024 || !tmp.renameTo(dest)) throw IllegalStateException("Não foi possível salvar o emulador")
+            } finally {
+                zip.delete(); tmp.delete()
+            }
+            return@withContext dest
+        }
 
         val url = "https://github.com/Swordfish90/LemuroidCores/raw/$CORES_VERSION/" +
             "lemuroid_core_${system.core}/src/main/jniLibs/$abi/${system.coreFile}"
@@ -131,6 +159,9 @@ class CoreManager(private val context: Context) {
     }
 
     companion object {
+        /** Um download de core por vez (o app pode estar preparando os emuladores em segundo plano). */
+        private val lock = kotlinx.coroutines.sync.Mutex()
+
         /** Versão dos cores do LemuroidCores compatível com a LibretroDroid 0.14.0. */
         const val CORES_VERSION = "1.17.0"
     }
