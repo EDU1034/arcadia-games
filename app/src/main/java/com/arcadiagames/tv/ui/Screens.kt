@@ -564,8 +564,8 @@ fun SettingsScreen(state: AppState) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Estilo da tela", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    ActionButton("HyperSpin (roleta e temas)", primary = state.hyperSpinStyle) { state.setHyperSpinStyle(true) }
-                    ActionButton("Streaming", primary = !state.hyperSpinStyle) { state.setHyperSpinStyle(false) }
+                    ActionButton("HyperSpin (roleta e temas)", primary = state.hyperSpinStyle) { state.changeStyle(true) }
+                    ActionButton("Streaming", primary = !state.hyperSpinStyle) { state.changeStyle(false) }
                 }
                 Spacer(Modifier.height(8.dp))
                 Text("Sua biblioteca", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)

@@ -60,7 +60,7 @@ class AppState(private val context: Context, private val scope: CoroutineScope) 
     /** Estilo da interface: roleta e temas do HyperSpin, ou streaming (estilo Netflix). */
     var hyperSpinStyle by mutableStateOf(uiPrefs.getBoolean("hyperspin_style", false))
         private set
-    fun setHyperSpinStyle(on: Boolean) {
+    fun changeStyle(on: Boolean) {
         hyperSpinStyle = on
         uiPrefs.edit().putBoolean("hyperspin_style", on).apply()
     }
