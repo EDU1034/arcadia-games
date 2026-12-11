@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.arcadiagames.tv.data.CoreManager
+import com.arcadiagames.tv.data.DeviceProfile
 import com.arcadiagames.tv.data.ExternalLauncher
 import com.arcadiagames.tv.data.Game
 import com.arcadiagames.tv.data.Library
@@ -219,7 +220,7 @@ class AppState(private val context: Context, private val scope: CoroutineScope) 
                     return@launch
                 }
             }
-            if (system.heavy) showMessage("${system.name} é pesado: funciona melhor em aparelhos mais fortes.")
+            if (DeviceProfile.stillHeavy(system)) showMessage("${system.name} é pesado: funciona melhor em aparelhos mais fortes.")
             val path = withContext(Dispatchers.IO) { RomPreparer.prepare(context, game) }
             if (path == null) {
                 showMessage("Não foi possível abrir o arquivo do jogo.")

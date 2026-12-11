@@ -18,6 +18,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.lifecycleScope
 import com.arcadiagames.tv.data.ArcadiaPaths
 import com.arcadiagames.tv.data.CoreManager
+import com.arcadiagames.tv.data.DeviceProfile
 import com.arcadiagames.tv.data.GameSystem
 import com.arcadiagames.tv.data.Systems
 import com.swordfish.libretrodroid.GLRetroView
@@ -54,6 +55,7 @@ class GameActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         hideSystemBars()
+        DeviceProfile.tuneGameWindow(this)
 
         val system = intent.getStringExtra(EXTRA_SYSTEM)?.let { id ->
             Systems.byId(id) ?: intent.getStringExtra(EXTRA_CORE)?.let { core ->
@@ -77,7 +79,7 @@ class GameActivity : ComponentActivity() {
             gameFilePath = gamePath
             systemDirectory = ArcadiaPaths.bios.absolutePath
             savesDirectory = saves.dir.absolutePath
-            variables = system.variables.map { Variable(it.key, it.value) }.toTypedArray()
+            variables = DeviceProfile.variables(system).map { Variable(it.key, it.value) }.toTypedArray()
             saveRAMState = saves.readSram()
             shader = ShaderConfig.Default
             preferLowLatencyAudio = true
