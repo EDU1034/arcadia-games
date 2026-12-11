@@ -46,9 +46,15 @@ class MainActivity : ComponentActivity() {
             addDataScheme("file")
         }
         ContextCompat.registerReceiver(this, usbReceiver, filter, ContextCompat.RECEIVER_EXPORTED)
+        val showIntro = savedInstanceState == null
         setContent {
             ArcadiaTheme {
-                ArcadiaApp(state, onRequestPermission = ::requestStorageAccess)
+                var intro by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(showIntro) }
+                if (intro) {
+                    com.arcadiagames.tv.ui.IntroScreen(onFinished = { intro = false })
+                } else {
+                    ArcadiaApp(state, onRequestPermission = ::requestStorageAccess)
+                }
             }
         }
     }

@@ -265,11 +265,7 @@ private fun HubLayout(
 
         // 5) Painel de informações
         Column(Modifier.padding(start = 40.dp, top = 26.dp).width(300.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                ArcadiaMark(26.dp)
-                Spacer(Modifier.width(10.dp))
-                Text("ARCADIA", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-            }
+            ArcadiaLogo(height = 42.dp)
             Spacer(Modifier.height(12.dp))
             if (systemLogo != null) {
                 AsyncImage(systemLogo, systemName, contentScale = ContentScale.Fit, alignment = Alignment.CenterStart, modifier = Modifier.height(32.dp).width(150.dp))

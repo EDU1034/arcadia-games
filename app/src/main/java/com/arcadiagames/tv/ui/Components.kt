@@ -168,14 +168,13 @@ fun ArcadiaMark(size: Dp, color: Color = Color.White, playColor: Color = Arcadia
 }
 
 @Composable
-fun ArcadiaLogo() {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        ArcadiaMark(26.dp)
-        Spacer(Modifier.width(10.dp))
-        Text("ARCADIA", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.width(8.dp))
-        Text("GAMES", color = ArcadiaColors.Accent, fontSize = 12.sp, letterSpacing = 4.sp, fontWeight = FontWeight.Medium)
-    }
+fun ArcadiaLogo(height: androidx.compose.ui.unit.Dp = 40.dp) {
+    androidx.compose.foundation.Image(
+        painter = androidx.compose.ui.res.painterResource(com.arcadiagames.tv.R.drawable.logo_wordmark),
+        contentDescription = "Arcadia Retro Games",
+        modifier = Modifier.height(height),
+        contentScale = ContentScale.Fit,
+    )
 }
 
 /** Capa do jogo, ou um cartão com o nome quando ainda não há capa. */
