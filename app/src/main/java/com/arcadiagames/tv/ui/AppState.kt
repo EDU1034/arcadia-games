@@ -110,6 +110,18 @@ class AppState(private val context: Context, private val scope: CoroutineScope) 
                     return@launch
                 }
             }
+            if (!cores.hasAssets(system)) {
+                download = DownloadState(system.name, 0f)
+                val ok = runCatching {
+                    cores.downloadAssets(system) { p -> download = DownloadState(system.name, p) }
+                }.isSuccess
+                download = null
+                if (!ok) {
+                    showMessage("Não foi possível baixar os arquivos do emulador de ${system.name}. Verifique a internet.")
+                    return@launch
+                }
+            }
+            if (system.heavy) showMessage("${system.name} é pesado: funciona melhor em aparelhos mais fortes.")
             val path = withContext(Dispatchers.IO) { RomPreparer.prepare(context, game) }
             if (path == null) {
                 showMessage("Não foi possível abrir o arquivo do jogo.")

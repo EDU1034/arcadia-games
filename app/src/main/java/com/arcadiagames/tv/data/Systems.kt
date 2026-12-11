@@ -21,6 +21,11 @@ data class GameSystem(
     val extractZip: Boolean = true,
     /** Observação mostrada quando o sistema precisa de BIOS. */
     val biosNote: String? = null,
+    /** Arquivos extras que o emulador precisa (baixados junto com ele, para Arcadia/bios/<pasta>). */
+    val assetsUrl: String? = null,
+    val assetsFolder: String? = null,
+    /** Sistemas pesados: aviso de que precisa de um aparelho mais forte. */
+    val heavy: Boolean = false,
 ) {
     val coreFile: String get() = "lib${core}_libretro_android.so"
 }
@@ -55,6 +60,16 @@ object Systems {
                 CoreVar("melonds_threaded_renderer", "enabled"),
             ),
             biosNote = "Coloque bios7.bin, bios9.bin e firmware.bin na pasta Arcadia/bios"),
+        GameSystem("3ds", "Nintendo 3DS", "Nintendo", 2011, "PORTÁTIL 3D",
+            setOf("3ds", "cci", "cxi", "3dsx"), "citra", 0xFF2B2A4A,
+            listOf(
+                CoreVar("citra_use_acc_mul", "disabled"),
+                CoreVar("citra_touch_touchscreen", "enabled"),
+                CoreVar("citra_mouse_touchscreen", "disabled"),
+                CoreVar("citra_render_touchscreen", "disabled"),
+                CoreVar("citra_use_hw_shader_cache", "disabled"),
+            ),
+            extractZip = false, heavy = true),
 
         GameSystem("mastersystem", "Master System", "Sega", 1985, "8-BIT",
             setOf("sms", "zip"), "genesis_plus_gx", 0xFF1F3346),
@@ -71,6 +86,12 @@ object Systems {
             setOf("cue", "chd", "pbp", "m3u"), "pcsx_rearmed", 0xFF332236,
             listOf(CoreVar("pcsx_rearmed_drc", "disabled")),
             extractZip = false),
+        GameSystem("psp", "PSP", "Sony", 2004, "PORTÁTIL",
+            setOf("iso", "cso", "pbp", "chd"), "ppsspp", 0xFF332236,
+            listOf(CoreVar("ppsspp_frame_duplication", "enabled")),
+            extractZip = false,
+            assetsUrl = "https://github.com/Swordfish90/LemuroidCores/raw/1.15/assets/ppsspp.zip",
+            assetsFolder = "PPSSPP"),
 
         GameSystem("arcade", "Arcade", "Arcade", 1980, "FLIPERAMA",
             setOf("zip", "7z"), "fbneo", 0xFF3A2320, extractZip = false),
@@ -96,6 +117,8 @@ object Systems {
         GameSystem("wonderswan", "WonderSwan", "Outros", 1999, "PORTÁTIL",
             setOf("ws", "wsc", "zip"), "mednafen_wswan", 0xFF22332E,
             listOf(CoreVar("wswan_rotate_display", "landscape"))),
+        GameSystem("dos", "PC (MS-DOS)", "Outros", 1981, "PC",
+            setOf("zip", "dosz"), "dosbox_pure", 0xFF22332E, extractZip = false),
     )
 
     val manufacturers = listOf("Nintendo", "Sega", "Sony", "Arcade", "Atari", "Outros")

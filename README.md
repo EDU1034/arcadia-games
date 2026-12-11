@@ -28,13 +28,16 @@ com o mesmo nome do arquivo do jogo.
 | gb / gbc | Game Boy / Color | Gambatte |
 | gba | Game Boy Advance | mGBA |
 | nds | Nintendo DS | melonDS (precisa de BIOS) |
+| 3ds | Nintendo 3DS | Citra (pesado) |
 | mastersystem / megadrive / gamegear | Sega | Genesis Plus GX |
 | segacd | Sega CD | Genesis Plus GX (precisa de BIOS) |
 | psx | PlayStation | PCSX ReARMed |
+| psp | PSP | PPSSPP |
 | arcade / neogeo | Arcade / Neo Geo | FinalBurn Neo |
 | mame | Arcade (MAME) | MAME 2003-Plus (romset 0.78) |
 | atari2600 / atari7800 / lynx | Atari | Stella / ProSystem / Handy |
 | pcengine / ngp / wonderswan | Outros | Mednafen |
+| dos | PC (MS-DOS) | DOSBox Pure |
 
 O Arcadia Games **não vem com jogos nem BIOS**. Use apenas jogos que você possui.
 

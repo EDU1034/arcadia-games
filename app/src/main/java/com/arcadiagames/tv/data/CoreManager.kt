@@ -37,7 +37,15 @@ class CoreManager(private val context: Context) {
         val url = "https://github.com/Swordfish90/LemuroidCores/raw/$CORES_VERSION/" +
             "lemuroid_core_${system.core}/src/main/jniLibs/$abi/${system.coreFile}"
         val tmp = File(dest.parentFile, dest.name + ".part")
+        fetch(url, tmp, onProgress)
+        if (!tmp.renameTo(dest)) {
+            tmp.delete()
+            throw IllegalStateException("Não foi possível salvar o emulador")
+        }
+        dest
+    }
 
+    private fun fetch(url: String, target: File, onProgress: (Float) -> Unit) {
         var connection = URL(url).openConnection() as HttpURLConnection
         var redirects = 0
         while (true) {
@@ -48,8 +56,9 @@ class CoreManager(private val context: Context) {
             val code = connection.responseCode
             if (code in 300..399 && redirects < 6) {
                 val next = connection.getHeaderField("Location") ?: break
+                val base = connection.url
                 connection.disconnect()
-                connection = URL(URL(connection.url, next).toString()).openConnection() as HttpURLConnection
+                connection = URL(URL(base, next).toString()).openConnection() as HttpURLConnection
                 redirects++
                 continue
             }
@@ -59,11 +68,10 @@ class CoreManager(private val context: Context) {
             }
             break
         }
-
         try {
             val total = connection.contentLengthLong
             connection.inputStream.use { input ->
-                tmp.outputStream().use { output ->
+                target.outputStream().use { output ->
                     val buffer = ByteArray(64 * 1024)
                     var read: Int
                     var done = 0L
@@ -74,15 +82,51 @@ class CoreManager(private val context: Context) {
                     }
                 }
             }
-            if (tmp.length() < 1024) throw IllegalStateException("Arquivo do emulador inválido")
-            if (!tmp.renameTo(dest)) throw IllegalStateException("Não foi possível salvar o emulador")
+            if (target.length() < 1024) throw IllegalStateException("Arquivo baixado inválido")
             onProgress(1f)
-            dest
         } catch (e: Throwable) {
-            tmp.delete()
+            target.delete()
             throw e
         } finally {
             connection.disconnect()
+        }
+    }
+
+    /** Pasta de arquivos extras do emulador (ex.: PSP) já existe? */
+    fun hasAssets(system: GameSystem): Boolean {
+        val folder = system.assetsFolder ?: return true
+        val dir = File(ArcadiaPaths.bios, folder)
+        return dir.isDirectory && (dir.list()?.isNotEmpty() == true)
+    }
+
+    /** Baixa e extrai os arquivos extras do emulador para Arcadia/bios/<pasta>. */
+    suspend fun downloadAssets(system: GameSystem, onProgress: (Float) -> Unit) = withContext(Dispatchers.IO) {
+        val url = system.assetsUrl ?: return@withContext
+        val folder = system.assetsFolder ?: return@withContext
+        val zip = File(context.cacheDir, "$folder-assets.zip")
+        fetch(url, zip, onProgress)
+        val target = File(ArcadiaPaths.bios, folder)
+        target.deleteRecursively()
+        target.mkdirs()
+        try {
+            java.util.zip.ZipInputStream(zip.inputStream().buffered()).use { input ->
+                while (true) {
+                    val entry = input.nextEntry ?: break
+                    val out = File(target, entry.name)
+                    if (!out.canonicalPath.startsWith(target.canonicalPath)) continue
+                    if (entry.isDirectory) {
+                        out.mkdirs()
+                    } else {
+                        out.parentFile?.mkdirs()
+                        out.outputStream().use { input.copyTo(it) }
+                    }
+                }
+            }
+        } catch (e: Throwable) {
+            target.deleteRecursively()
+            throw e
+        } finally {
+            zip.delete()
         }
     }
 
