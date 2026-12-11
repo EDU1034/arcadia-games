@@ -280,7 +280,7 @@ fun SystemsScreen(state: AppState) {
             )
             Header(state, Screen.Systems)
             Column(Modifier.padding(start = 56.dp, top = 110.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("${focused.manufacturer.uppercase()} · ${focused.year} · ${focused.bits}", color = ArcadiaColors.AccentLight, fontSize = 13.sp, letterSpacing = 1.sp)
+                Text(listOf(focused.manufacturer.uppercase(), focused.year.takeIf { it > 0 }?.toString(), focused.bits.ifEmpty { null }).filterNotNull().joinToString(" · "), color = ArcadiaColors.AccentLight, fontSize = 13.sp, letterSpacing = 1.sp)
                 Text(focused.name, color = Color.White, fontSize = 44.sp, fontWeight = FontWeight.Bold)
                 val count = lib.games(focused.id).size
                 Text(

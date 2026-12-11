@@ -69,9 +69,11 @@ object HyperSpinScanner {
         val games: Map<String, List<Game>>,
         val systemLogos: Map<String, File>,
         val systemThemes: Map<String, File>,
-        /** Sistemas do HyperSpin com jogos que o Arcadia ainda não roda (ex.: GameCube, Saturn). */
+        /** Sistemas do HyperSpin com jogos que o Arcadia não consegue abrir (sem emulador embutido nem configurado). */
         val unsupported: Set<String>,
         val roots: List<File>,
+        /** Sistemas que só existem no HyperSpin (Classics, Dreamcast, GameCube...): abrem num emulador separado. */
+        val extraSystems: List<GameSystem> = emptyList(),
     )
 
     private data class DbEntry(val title: String?, val year: String?, val maker: String?, val genre: String?)
@@ -99,7 +101,10 @@ object HyperSpinScanner {
 
         val games = HashMap<String, MutableList<Game>>()
         val unsupported = linkedSetOf<String>()
+        val extraSystems = linkedMapOf<String, GameSystem>()
         val mediaCache = HashMap<String, Map<String, File>>()
+        val folderCache = HashMap<String, List<File>>()
+        val hsToId = HashMap<String, String>()
 
         // Índice (nome do arquivo em minúsculas, sem extensão) de uma pasta de mídia, juntando todas as raízes.
         fun mediaIndex(system: String, sub: String, exts: Set<String>): Map<String, File> =
@@ -118,81 +123,178 @@ object HyperSpinScanner {
                 map
             }
 
+        // Todos os sistemas do HyperSpin: as pastas de Roms e as bases de dados (as coleções "Classics"
+        // e o "SNK Neo Geo" só têm base de dados e usam os jogos da pasta do MAME).
+        val names = linkedMapOf<String, String>()
         for (root in roots) {
-            val romsDir = childIgnoreCase(root, "Roms") ?: continue
-            for (sysDir in romsDir.listFiles()?.filter { it.isDirectory && !it.name.startsWith(".") }.orEmpty()) {
-                val hsName = sysDir.name
-                val system = SYSTEMS[hsName.lowercase()]?.let { Systems.byId(it) }
-                val files = collectRoms(sysDir, system)
-                if (system == null) {
-                    if (hasAnyFile(sysDir)) unsupported.add(hsName)
-                    continue
-                }
-                if (files.isEmpty()) continue
-
-                val db = roots.firstNotNullOfOrNull { r ->
-                    childIgnoreCase(r, "Databases")?.let { childIgnoreCase(it, hsName) }
-                        ?.let { File(it, "$hsName.xml") }?.takeIf { it.exists() }
-                }?.let { parseDatabase(it) }.orEmpty()
-
-                val videos = mediaIndex(hsName, "Video", setOf("mp4", "m4v"))
-                val boxes = mediaIndex(hsName, "Images/Artwork3", setOf("png", "jpg"))
-                val wheels = mediaIndex(hsName, "Images/Wheel", setOf("png"))
-                val art1 = mediaIndex(hsName, "Images/Artwork1", setOf("png", "jpg"))
-                val themes = mediaIndex(hsName, "Themes", setOf("zip"))
-                val defaultTheme = themes["default"]
-
-                for (file in files) {
-                    val key = file.nameWithoutExtension.lowercase()
-                    val entry = db[key]
-                    val title = entry?.title?.let { LibraryScanner.cleanTitle(it) }
-                        ?: LibraryScanner.cleanTitle(file.nameWithoutExtension)
-                    games.getOrPut(system.id) { mutableListOf() }.add(
-                        Game(
-                            system = system,
-                            file = file,
-                            title = title,
-                            description = null,
-                            year = entry?.year?.takeIf { it.length == 4 && it.all(Char::isDigit) },
-                            genre = entry?.genre?.substringBefore('/')?.takeIf { it.isNotBlank() },
-                            players = null,
-                            developer = entry?.maker?.takeIf { it.isNotBlank() },
-                            cover = boxes[key] ?: art1[key],
-                            video = videos[key],
-                            logo = wheels[key],
-                            theme = themes[key] ?: defaultTheme,
-                        )
-                    )
-                }
+            for (sub in listOf("Roms", "Databases")) {
+                childIgnoreCase(root, sub)?.listFiles()
+                    ?.filter { it.isDirectory && !it.name.startsWith(".") && !it.name.equals("Main Menu", true) }
+                    ?.forEach { if (!names.containsKey(it.name.lowercase())) names[it.name.lowercase()] = it.name }
             }
         }
 
-        // Logos dos sistemas (Main Menu do HyperSpin)
+        for (hsName in names.values) {
+            val ini = roots.firstNotNullOfOrNull { r ->
+                childIgnoreCase(r, "Settings_Android")?.let { childIgnoreCase(it, "$hsName.ini") }
+            }?.let { ExternalLauncher.readIni(it) }
+            val builtIn = SYSTEMS[hsName.lowercase()]?.let { Systems.byId(it) }
+            val iniLauncher = ini?.launcher
+
+            // Como abrir: MAME4droid sempre por fora (as ROMs são do formato dele, 0.139);
+            // sistemas que o Arcadia emula por dentro continuam por dentro; o resto, no app configurado.
+            val launcher: ExternalLauncher? = when {
+                iniLauncher?.isMame4droid == true -> iniLauncher
+                builtIn != null -> null
+                else -> iniLauncher
+            }
+            val romDir = resolveRomDir(roots, hsName, ini?.romPath)
+            if (builtIn == null && launcher == null) {
+                if (romDir != null && hasAnyFile(romDir)) unsupported.add(hsName)
+                continue
+            }
+            if (romDir == null) continue
+
+            val db = roots.firstNotNullOfOrNull { r ->
+                childIgnoreCase(r, "Databases")?.let { childIgnoreCase(it, hsName) }
+                    ?.let { childIgnoreCase(it, "$hsName.xml") }?.takeIf { it.exists() }
+            }?.let { parseDatabase(it) }.orEmpty()
+
+            val system = builtIn ?: extraSystems.getOrPut(slug(hsName)) { dynamicSystem(hsName, ini) }
+            hsToId[hsName.lowercase()] = system.id
+            val extensions = (if (launcher != null) ini?.extensions.orEmpty() else emptySet())
+                .ifEmpty { builtIn?.extensions ?: DEFAULT_EXT }
+
+            val ownFolder = roots.any { r ->
+                childIgnoreCase(r, "Roms")?.let { childIgnoreCase(it, hsName) }?.let { own ->
+                    romDir.canonicalPath.startsWith(own.canonicalPath)
+                } == true
+            }
+            val all = folderCache.getOrPut(romDir.canonicalPath + "|" + extensions.sorted().joinToString()) {
+                collectRoms(romDir, extensions, filterBios = builtIn != null)
+            }
+            // Pasta compartilhada (Classics, SNK Neo Geo) ou arcade: só os jogos listados na base de dados,
+            // como o HyperSpin faz (esconde BIOS, clones e jogos de outras coleções).
+            val files = if (db.isNotEmpty() && (!ownFolder || launcher?.isMame4droid == true)) {
+                all.filter { it.nameWithoutExtension.lowercase() in db }
+            } else all
+            if (files.isEmpty()) continue
+
+            // Coleções que usam os jogos do MAME também usam as mídias dele quando não têm as próprias.
+            val mediaNames = listOf(hsName) + (if (launcher?.isMame4droid == true && !hsName.equals("MAME", true)) listOf("MAME") else emptyList())
+            fun idx(sub: String, exts: Set<String>): (String) -> File? {
+                val maps = mediaNames.map { mediaIndex(it, sub, exts) }
+                return { key -> maps.firstNotNullOfOrNull { it[key] } }
+            }
+            val videos = idx("Video", setOf("mp4", "m4v", "flv"))
+            val boxes = idx("Images/Artwork3", setOf("png", "jpg"))
+            val wheels = idx("Images/Wheel", setOf("png"))
+            val art1 = idx("Images/Artwork1", setOf("png", "jpg"))
+            val themes = mediaIndex(hsName, "Themes", setOf("zip"))
+            val fallbackThemes = if (mediaNames.size > 1) mediaIndex("MAME", "Themes", setOf("zip")) else emptyMap()
+            val defaultTheme = themes["default"] ?: fallbackThemes["default"]
+
+            for (file in files) {
+                val key = file.nameWithoutExtension.lowercase()
+                val entry = db[key]
+                val title = entry?.title?.let { LibraryScanner.cleanTitle(it) }
+                    ?: LibraryScanner.cleanTitle(file.nameWithoutExtension)
+                games.getOrPut(system.id) { mutableListOf() }.add(
+                    Game(
+                        system = system,
+                        file = file,
+                        title = title,
+                        description = null,
+                        year = entry?.year?.takeIf { it.length == 4 && it.all(Char::isDigit) },
+                        genre = entry?.genre?.substringBefore('/')?.takeIf { it.isNotBlank() },
+                        players = null,
+                        developer = entry?.maker?.takeIf { it.isNotBlank() },
+                        cover = boxes(key) ?: art1(key),
+                        video = videos(key),
+                        logo = wheels(key),
+                        theme = themes[key] ?: fallbackThemes[key] ?: defaultTheme,
+                        launcher = launcher,
+                    )
+                )
+            }
+        }
+
+        // Logos e temas dos sistemas (Main Menu do HyperSpin)
         val systemLogos = HashMap<String, File>()
         val systemThemes = HashMap<String, File>()
         val menuWheels = mediaIndex("Main Menu", "Images/Wheel", setOf("png"))
         val menuThemes = mediaIndex("Main Menu", "Themes", setOf("zip"))
-        for ((hsLower, id) in SYSTEMS) {
+        val pairs = hsToId.entries.map { it.key to it.value } + SYSTEMS.entries.map { it.key to it.value }
+        for ((hsLower, id) in pairs) {
             if (hsLower.startsWith("hacked")) continue
             menuWheels[hsLower]?.let { systemLogos.putIfAbsentCompat(id, it) }
             menuThemes[hsLower]?.let { systemThemes.putIfAbsentCompat(id, it) }
         }
 
-        return Result(games, systemLogos, systemThemes, unsupported, roots)
+        return Result(games, systemLogos, systemThemes, unsupported, roots, extraSystems.values.toList())
     }
 
-    private fun collectRoms(dir: File, system: GameSystem?): List<File> {
+    private val DEFAULT_EXT = setOf("zip", "7z", "iso", "cue", "chd", "cdi", "gdi", "bin", "rom")
+
+    private fun slug(name: String) = "hs_" + name.lowercase().replace(Regex("[^a-z0-9]+"), "_").trim('_')
+
+    private fun dynamicSystem(hsName: String, ini: IniSettings?): GameSystem {
+        val lower = hsName.lowercase()
+        val maker = when {
+            lower.startsWith("sega") -> "Sega"
+            lower.startsWith("nintendo") -> "Nintendo"
+            lower.startsWith("sony") -> "Sony"
+            lower.startsWith("atari") && !lower.contains("classics") -> "Atari"
+            lower.contains("classics") || lower.contains("mame") || lower.contains("zinc") || lower.contains("cave") ||
+                lower.contains("neo geo") || lower.contains("capcom") || lower.contains("naomi") || lower.contains("model") -> "Arcade"
+            else -> "Outros"
+        }
+        val color = when (maker) {
+            "Sega" -> 0xFF1F3346; "Nintendo" -> 0xFF2B2A4A; "Sony" -> 0xFF332236
+            "Atari" -> 0xFF2E2A22; "Arcade" -> 0xFF3A2320; else -> 0xFF22332E
+        }
+        return GameSystem(
+            id = slug(hsName), name = hsName, manufacturer = maker, year = 0, bits = "",
+            extensions = ini?.extensions?.ifEmpty { null } ?: DEFAULT_EXT,
+            core = "", color = color, extractZip = false, externalOnly = true,
+        )
+    }
+
+    /** Pasta dos jogos: o rompath do Settings_Android (relativo à pasta do HyperSpin) ou Roms/<Sistema>. */
+    private fun resolveRomDir(roots: List<File>, hsName: String, romPath: String?): File? {
+        val tries = mutableListOf<(File) -> File?>()
+        if (romPath != null) {
+            val clean = romPath.replace('\\', '/').trim().trimEnd('/')
+            if (clean.startsWith("/")) {
+                tries.add { _ -> File(clean).takeIf { it.isDirectory } }
+                // Caminho de outro aparelho (/storage/XXXX/Games/...): procura a partir de "Roms/".
+                val idx = clean.lowercase().indexOf("/roms/")
+                if (idx >= 0) tries.add { r -> pathIgnoreCase(r, clean.substring(idx + 1)) }
+            } else {
+                tries.add { r -> pathIgnoreCase(r, clean) }
+            }
+        }
+        tries.add { r -> pathIgnoreCase(r, "Roms/$hsName/roms") }
+        tries.add { r -> pathIgnoreCase(r, "Roms/$hsName") }
+        for (t in tries) for (r in roots) t(r)?.takeIf { it.isDirectory }?.let { return it }
+        return null
+    }
+
+    private fun pathIgnoreCase(root: File, rel: String): File? =
+        rel.split('/').filter { it.isNotEmpty() }.fold(root as File?) { acc, part -> acc?.let { childIgnoreCase(it, part) } }
+
+    private fun collectRoms(dir: File, extensions: Set<String>, filterBios: Boolean): List<File> {
         val out = mutableListOf<File>()
         fun walk(d: File, depth: Int) {
             if (depth > 3) return
             d.listFiles()?.forEach { f ->
                 if (f.name.startsWith(".")) return@forEach
                 if (f.isDirectory) walk(f, depth + 1)
-                else if (system != null && f.extension.lowercase() in system.extensions) out.add(f)
+                else if (f.extension.lowercase() in extensions) out.add(f)
             }
         }
         walk(dir, 0)
-        if (system == null) return out
+        if (!filterBios) return out
         // Jogos de vários discos: esconde os discos listados num .m3u; esconde a BIOS do Neo Geo.
         val m3u = out.filter { it.extension.equals("m3u", true) }
             .flatMap { runCatching { it.readLines() }.getOrDefault(emptyList()) }

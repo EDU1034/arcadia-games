@@ -21,6 +21,8 @@ data class Game(
     val logo: File? = null,
     /** Tema do HyperSpin (.zip) deste jogo, ou o tema padrão do sistema. */
     val theme: File? = null,
+    /** Emulador separado (app instalado) que abre este jogo, como no HyperSpin para Android. */
+    val launcher: ExternalLauncher? = null,
 ) {
     /** Identificador estável: sistema + caminho do arquivo (único entre memória interna e USB). */
     val id: String get() = "${system.id}:${file.absolutePath}"
@@ -106,7 +108,7 @@ object LibraryScanner {
         val root = ArcadiaPaths.root
         root.mkdirs()
         ArcadiaPaths.bios.mkdirs()
-        Systems.all.forEach { system ->
+        Systems.builtIn.forEach { system ->
             ArcadiaPaths.roms(system).mkdirs()
             File(ArcadiaPaths.media(system), "covers").mkdirs()
             File(ArcadiaPaths.media(system), "videos").mkdirs()
@@ -146,7 +148,8 @@ object LibraryScanner {
     fun scan(context: Context): Library {
         val roots = ArcadiaPaths.romRoots(context)
         val found = HashMap<String, MutableList<Game>>()
-        for (system in Systems.all) {
+        val extraSystems = linkedMapOf<String, GameSystem>()
+        for (system in Systems.builtIn) {
             val dirs = roots.flatMap { root -> system.folders.map { File(root, it) } }.filter { it.isDirectory }
             found.getOrPut(system.id) { mutableListOf() }.addAll(dirs.flatMap { scanFolder(system, it) })
         }
@@ -164,6 +167,7 @@ object LibraryScanner {
                 hs.systemThemes.forEach { (id, f) -> if (!systemThemes.containsKey(id)) systemThemes[id] = f }
                 unsupported.addAll(hs.unsupported)
                 hyperSpinRoots.addAll(hs.roots)
+                hs.extraSystems.forEach { if (!extraSystems.containsKey(it.id)) extraSystems[it.id] = it }
             }
         }
         // Pen drive / HD: varre o USB inteiro, em qualquer pasta, e descobre o sistema sozinho.
@@ -172,6 +176,7 @@ object LibraryScanner {
                 found.getOrPut(id) { mutableListOf() }.addAll(games)
             }
         }
+        Systems.extra = extraSystems.values.toList()
         val result = linkedMapOf<String, List<Game>>()
         for (system in Systems.all) {
             result[system.id] = found[system.id].orEmpty()

@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.arcadiagames.tv.data.CoreManager
+import com.arcadiagames.tv.data.ExternalLauncher
 import com.arcadiagames.tv.data.Game
 import com.arcadiagames.tv.data.Library
 import com.arcadiagames.tv.data.LibraryScanner
@@ -151,6 +152,23 @@ class AppState(private val context: Context, private val scope: CoroutineScope) 
 
     fun play(game: Game, fresh: Boolean = false) {
         if (download != null) return
+        // Emulador separado (como no HyperSpin para Android): MAME4droid, Flycast, Dolphin, RetroArch...
+        game.launcher?.let { launcher ->
+            recent.add(game.id)
+            recentIds = recent.ids()
+            if (launcher.launch(context, game.file)) {
+                showMessage("Abrindo ${game.title} no ${launcher.appName}…")
+            } else {
+                val tip = ExternalLauncher.KNOWN[launcher.packageName]?.second?.let { " $it." } ?: ""
+                showMessage("Para jogar ${game.system.name}, instale o ${launcher.appName} na TV.$tip Abrindo a loja…")
+                launcher.openStore(context)
+            }
+            return
+        }
+        if (game.system.externalOnly) {
+            showMessage("${game.system.name} precisa de um emulador separado configurado no HyperSpin (Settings_Android).")
+            return
+        }
         scope.launch {
             val system = game.system
             if (!cores.isInstalled(system)) {

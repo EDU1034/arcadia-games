@@ -26,6 +26,8 @@ data class GameSystem(
     val assetsFolder: String? = null,
     /** Sistemas pesados: aviso de que precisa de um aparelho mais forte. */
     val heavy: Boolean = false,
+    /** Sistema que só existe no HyperSpin: roda num emulador separado (sem core embutido). */
+    val externalOnly: Boolean = false,
 ) {
     val coreFile: String get() = "lib${core}_libretro_android.so"
 
@@ -53,7 +55,13 @@ data class GameSystem(
 }
 
 object Systems {
-    val all: List<GameSystem> = listOf(
+    /** Sistemas extras vindos do HyperSpin (ex.: Capcom Classics, Dreamcast), que abrem num emulador separado. */
+    @Volatile
+    var extra: List<GameSystem> = emptyList()
+
+    val all: List<GameSystem> get() = builtIn + extra
+
+    val builtIn: List<GameSystem> = listOf(
         GameSystem("nes", "Nintendo (NES)", "Nintendo", 1983, "8-BIT",
             setOf("nes", "fds", "unf", "unif", "zip"), "fceumm", 0xFF2B2A4A),
         GameSystem("snes", "Super Nintendo", "Nintendo", 1990, "16-BIT",
@@ -145,5 +153,5 @@ object Systems {
 
     val manufacturers = listOf("Nintendo", "Sega", "Sony", "Arcade", "Atari", "Outros")
 
-    fun byId(id: String): GameSystem? = all.firstOrNull { it.id == id }
+    fun byId(id: String): GameSystem? = builtIn.firstOrNull { it.id == id } ?: extra.firstOrNull { it.id == id }
 }

@@ -161,7 +161,7 @@ fun HubMenuScreen(state: AppState) {
         shown = preview ?: sample,
         themeOverride = if (preview == null) lib.systemThemes[system.id] else null,
         titleOverride = if (preview == null) system.name else null,
-        metaOverride = if (preview == null) "${system.manufacturer} · ${system.year} · ${games.size} jogos" else null,
+        metaOverride = if (preview == null) listOfNotNull(system.manufacturer, system.year.takeIf { it > 0 }?.toString(), "${games.size} jogos", games.first().launcher?.let { "abre no ${it.appName}" }).joinToString(" · ") else null,
         descOverride = if (preview == null) "Aperte A para ver os ${games.size} jogos de ${system.name}. " +
             "Use ↑↓ para escolher outro sistema." else null,
         systemLogo = null,
