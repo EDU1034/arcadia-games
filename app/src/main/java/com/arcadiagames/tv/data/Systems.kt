@@ -28,6 +28,28 @@ data class GameSystem(
     val heavy: Boolean = false,
 ) {
     val coreFile: String get() = "lib${core}_libretro_android.so"
+
+    /** Nomes de pasta aceitos (o nosso + os usados por EmulationStation/ES-DE/Batocera). */
+    val folders: List<String> get() = listOf(id) + (FOLDER_ALIASES[id] ?: emptyList())
+
+    private companion object {
+        val FOLDER_ALIASES = mapOf(
+            "nes" to listOf("famicom", "fds"),
+            "snes" to listOf("sfc", "superfamicom"),
+            "megadrive" to listOf("genesis"),
+            "mastersystem" to listOf("sms"),
+            "gamegear" to listOf("gg"),
+            "segacd" to listOf("megacd"),
+            "psx" to listOf("ps1", "playstation"),
+            "pcengine" to listOf("tg16", "turbografx16", "pce"),
+            "ngp" to listOf("ngpc"),
+            "wonderswan" to listOf("wonderswancolor", "wsc", "ws"),
+            "3ds" to listOf("n3ds"),
+            "mame" to listOf("mame2003plus", "mame2003_plus"),
+            "arcade" to listOf("fbneo"),
+            "dos" to listOf("pc", "msdos"),
+        )
+    }
 }
 
 object Systems {

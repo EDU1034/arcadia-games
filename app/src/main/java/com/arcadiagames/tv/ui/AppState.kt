@@ -75,19 +75,21 @@ class AppState(private val context: Context, private val scope: CoroutineScope) 
         if (!scannedOnce) refresh() else recentIds = recent.ids()
     }
 
-    fun refresh() {
+    fun refresh(reason: String? = null) {
         if (scanning) return
         scanning = true
         scope.launch {
             val lib = withContext(Dispatchers.IO) {
                 val ok = LibraryScanner.ensureFolders()
-                if (!ok) null else LibraryScanner.scan()
+                if (!ok) null else LibraryScanner.scan(context)
             }
             if (lib == null) {
                 showMessage("Não foi possível criar a pasta Arcadia. Verifique a permissão de arquivos.")
             } else {
                 library = lib
-                if (scannedOnce) showMessage("Biblioteca atualizada: ${lib.all.size} jogos")
+                val usb = lib.all.count { it.onUsb }
+                val detail = if (usb > 0) " ($usb no pen drive)" else ""
+                if (scannedOnce) showMessage((reason?.let { "$it · " } ?: "") + "Biblioteca atualizada: ${lib.all.size} jogos$detail")
             }
             recentIds = recent.ids()
             scanning = false

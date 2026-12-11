@@ -1,6 +1,9 @@
 package com.arcadiagames.tv
 
 import android.Manifest
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.IntentFilter
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -20,15 +23,39 @@ class MainActivity : ComponentActivity() {
 
     private lateinit var state: AppState
 
+    /** Atualiza a biblioteca sozinho quando um pen drive / HD é conectado ou removido. */
+    private val usbReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (!state.hasPermission) return
+            val connected = intent.action == Intent.ACTION_MEDIA_MOUNTED
+            window.decorView.postDelayed({
+                state.refresh(if (connected) "Pen drive conectado" else "Pen drive removido")
+            }, 1500)
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         state = AppState(this, lifecycleScope)
         state.hasPermission = hasStorageAccess()
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_MEDIA_MOUNTED)
+            addAction(Intent.ACTION_MEDIA_UNMOUNTED)
+            addAction(Intent.ACTION_MEDIA_REMOVED)
+            addAction(Intent.ACTION_MEDIA_EJECT)
+            addDataScheme("file")
+        }
+        ContextCompat.registerReceiver(this, usbReceiver, filter, ContextCompat.RECEIVER_EXPORTED)
         setContent {
             ArcadiaTheme {
                 ArcadiaApp(state, onRequestPermission = ::requestStorageAccess)
             }
         }
+    }
+
+    override fun onDestroy() {
+        runCatching { unregisterReceiver(usbReceiver) }
+        super.onDestroy()
     }
 
     override fun onResume() {

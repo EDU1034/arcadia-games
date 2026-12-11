@@ -16,6 +16,11 @@ Frontend de jogos retrô para **Android TV**, com cara de serviço de streaming 
 3. Copie seus jogos para `Arcadia/roms/<sistema>` na memória do aparelho (a pasta é criada pelo app).
 4. Aperte **Atualizar biblioteca**.
 
+**Pen drive / HD externo:** crie no USB a pasta `Arcadia/roms/<sistema>` (ou `roms/<sistema>`,
+o mesmo padrão do Batocera/ES-DE), copie os jogos e conecte na TV. O Arcadia lê direto do USB e
+atualiza a biblioteca sozinho ao conectar ou remover. Capas e vídeos podem ficar no USB em
+`Arcadia/media/<sistema>` (ou `media/<sistema>`). O progresso salvo fica sempre na memória interna.
+
 Capas, vídeos e sinopses: coloque `gamelist.xml` (padrão EmulationStation, gerado pelo Skraper)
 na pasta de roms de cada sistema, ou as mídias em `Arcadia/media/<sistema>/covers` e `videos`
 com o mesmo nome do arquivo do jogo.

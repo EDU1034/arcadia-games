@@ -1,6 +1,9 @@
 package com.arcadiagames.tv.data
 
+import android.content.Context
+import android.os.Build
 import android.os.Environment
+import android.os.storage.StorageManager
 import java.io.File
 
 data class Game(
@@ -15,8 +18,9 @@ data class Game(
     val cover: File?,
     val video: File?,
 ) {
-    /** Identificador estável: sistema + nome do arquivo. */
-    val id: String get() = "${system.id}/${file.name}"
+    /** Identificador estável: sistema + caminho do arquivo (único entre memória interna e USB). */
+    val id: String get() = "${system.id}:${file.absolutePath}"
+    val onUsb: Boolean get() = !file.absolutePath.startsWith(ArcadiaPaths.root.absolutePath)
     val baseName: String get() = file.nameWithoutExtension
 }
 
@@ -38,6 +42,46 @@ object ArcadiaPaths {
     fun media(system: GameSystem) = File(root, "media/${system.id}")
     val bios: File get() = File(root, "bios")
     fun saves(system: GameSystem) = File(root, "saves/${system.id}")
+
+    /** Pen drives, HDs externos e cartões SD montados no aparelho. */
+    fun externalVolumes(context: Context): List<File> {
+        val found = linkedSetOf<File>()
+        val internal = Environment.getExternalStorageDirectory().absoluteFile
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            runCatching {
+                val sm = context.getSystemService(StorageManager::class.java)
+                sm.storageVolumes.forEach { v ->
+                    val dir = v.directory
+                    if (dir != null && !v.isPrimary && v.state == Environment.MEDIA_MOUNTED) found.add(dir.absoluteFile)
+                }
+            }
+        }
+        // Alguns TV boxes montam o USB em caminhos próprios.
+        listOf("/storage", "/mnt/usb", "/mnt/usb_storage", "/mnt/media_rw").forEach { base ->
+            File(base).listFiles()?.forEach { dir ->
+                val name = dir.name.lowercase()
+                if (dir.isDirectory && dir.canRead() && name != "emulated" && name != "self" && dir.absoluteFile != internal) {
+                    found.add(dir.absoluteFile)
+                }
+            }
+        }
+        return found.filter { it.absolutePath != internal.absolutePath }
+    }
+
+    /**
+     * Pastas "roms" onde procurar jogos. Aceita, em cada unidade:
+     *   <unidade>/Arcadia/roms/<sistema>   (padrão do Arcadia)
+     *   <unidade>/roms/<sistema>           (padrão Batocera / ES-DE)
+     */
+    fun romRoots(context: Context): List<File> {
+        val roots = mutableListOf(File(root, "roms"))
+        externalVolumes(context).forEach { vol ->
+            listOf(File(vol, "Arcadia/roms"), File(vol, "arcadia/roms"), File(vol, "roms"), File(vol, "ROMS"))
+                .filter { it.isDirectory }
+                .forEach { roots.add(it) }
+        }
+        return roots.distinctBy { runCatching { it.canonicalPath }.getOrDefault(it.absolutePath) }
+    }
 }
 
 object LibraryScanner {
@@ -62,6 +106,10 @@ object LibraryScanner {
                 ARCADIA GAMES
                 =============
 
+                Também funciona com pen drive / HD externo: crie no USB a pasta
+                Arcadia/roms/<sistema> (ou só roms/<sistema>, padrão Batocera)
+                e conecte na TV. O Arcadia encontra os jogos sozinho.
+
                 Copie seus jogos para a pasta do sistema correspondente:
                   Arcadia/roms/snes        -> Super Nintendo (.sfc .smc .zip)
                   Arcadia/roms/megadrive   -> Mega Drive (.md .bin .gen .zip)
@@ -83,16 +131,17 @@ object LibraryScanner {
         root.canWrite()
     }.getOrDefault(false)
 
-    fun scan(): Library {
+    fun scan(context: Context): Library {
+        val roots = ArcadiaPaths.romRoots(context)
         val result = linkedMapOf<String, List<Game>>()
         for (system in Systems.all) {
-            result[system.id] = scanSystem(system)
+            val dirs = roots.flatMap { root -> system.folders.map { File(root, it) } }.filter { it.isDirectory }
+            result[system.id] = dirs.flatMap { scanFolder(system, it) }.sortedBy { it.title.lowercase() }
         }
         return Library(result)
     }
 
-    private fun scanSystem(system: GameSystem): List<Game> {
-        val dir = ArcadiaPaths.roms(system)
+    private fun scanFolder(system: GameSystem, dir: File): List<Game> {
         val files = dir.listFiles()?.filter { it.isFile && !it.name.startsWith(".") } ?: return emptyList()
         val gamelist = GamelistParser.parse(File(dir, "gamelist.xml"))
 
@@ -111,12 +160,13 @@ object LibraryScanner {
         candidates = candidates.filter { it.nameWithoutExtension.lowercase() != "neogeo" }
 
         return candidates.map { file -> buildGame(system, file, gamelist[file.name.lowercase()]) }
-            .sortedBy { it.title.lowercase() }
     }
 
     private fun buildGame(system: GameSystem, file: File, entry: GamelistEntry?): Game {
         val romDir = file.parentFile ?: ArcadiaPaths.roms(system)
-        val media = ArcadiaPaths.media(system)
+        // Mídia fica ao lado da pasta roms: <base>/media/<sistema> (vale para memória interna e USB).
+        val base0 = romDir.parentFile?.parentFile
+        val media = if (base0 != null) File(base0, "media/${system.id}") else ArcadiaPaths.media(system)
         val base = file.nameWithoutExtension
 
         val cover = entry?.image?.let { resolve(romDir, it) }?.takeIf { it.exists() }

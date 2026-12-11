@@ -394,6 +394,7 @@ fun SystemScreen(state: AppState, systemId: String) {
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (hasSave) Chip("Progresso salvo · continua de onde parou")
+                    if (game.onUsb) Chip("No pen drive")
                     game.developer?.let { Chip(it) }
                 }
             }
