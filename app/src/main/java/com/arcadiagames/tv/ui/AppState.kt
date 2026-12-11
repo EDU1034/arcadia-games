@@ -145,6 +145,7 @@ class AppState(private val context: Context, private val scope: CoroutineScope) 
                 showMessage("Não foi possível criar a pasta Arcadia. Verifique a permissão de arquivos.")
             } else {
                 library = lib
+                IntroWall.save(context, lib)
                 prepareEmulators(lib)
                 if (!autoScraped) {
                     autoScraped = true
