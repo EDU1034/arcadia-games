@@ -13,6 +13,7 @@ import com.arcadiagames.tv.data.RecentStore
 import com.arcadiagames.tv.data.RomPreparer
 import com.arcadiagames.tv.data.ScrapedMedia
 import com.arcadiagames.tv.data.Scraper
+import com.arcadiagames.tv.data.Thumbnails
 import kotlinx.coroutines.Job
 import com.arcadiagames.tv.game.GameActivity
 import kotlinx.coroutines.CoroutineScope
@@ -146,36 +147,48 @@ class AppState(private val context: Context, private val scope: CoroutineScope) 
         }
     }
 
-    /** Busca capa, vídeo e sinopse no ScreenScraper para os jogos que ainda não têm. */
+    /**
+     * Busca capa, vídeo e sinopse para os jogos que ainda não têm, em cascata:
+     * 1) ScreenScraper (capa, sinopse e vídeo) quando o APK tem a chave de desenvolvedor;
+     * 2) libretro-thumbnails (só capa, sem cadastro) quando ainda faltar a capa.
+     */
     fun scrapeAll(onlyMissing: Boolean = true) {
         if (scrapeJob != null) return
-        if (!scraper.hasDevKey) {
-            showMessage("O ScreenScraper ainda não está ativado neste APK (falta a chave de desenvolvedor).")
-            return
-        }
         val games = library.all.filter { g ->
-            !onlyMissing || (!ScrapedMedia.hasScraped(g) && (g.cover == null || g.description == null || g.video == null))
+            !onlyMissing || g.cover == null || (scraper.hasDevKey && !ScrapedMedia.hasScraped(g) && (g.description == null || g.video == null))
         }
         if (games.isEmpty()) {
-            showMessage("Todos os jogos já têm capa e sinopse.")
+            showMessage("Todos os jogos já têm capa.")
             return
         }
         scrapeJob = scope.launch {
             var found = 0
-            var stopReason: String? = null
+            var useScreenScraper = scraper.hasDevKey
+            var note: String? = null
             for ((i, game) in games.withIndex()) {
                 scrape = ScrapeState(i, games.size, game.title, found)
-                when (val r = runCatching { scraper.scrape(game) }.getOrDefault(Scraper.Result.NotFound)) {
-                    Scraper.Result.Found -> found++
-                    Scraper.Result.NotFound -> Unit
-                    is Scraper.Result.Stop -> { stopReason = r.reason }
+                var ok = false
+                if (useScreenScraper) {
+                    when (val r = runCatching { scraper.scrape(game) }.getOrDefault(Scraper.Result.NotFound)) {
+                        Scraper.Result.Found -> ok = true
+                        Scraper.Result.NotFound -> Unit
+                        is Scraper.Result.Stop -> {
+                            note = r.reason
+                            useScreenScraper = false
+                        }
+                    }
+                    delay(1200) // respeita o limite de pedidos do ScreenScraper
                 }
-                if (stopReason != null) break
-                delay(1200) // respeita o limite de pedidos do ScreenScraper
+                val hasCover = withContext(Dispatchers.IO) { ScrapedMedia.fill(game).cover != null }
+                if (!hasCover && Thumbnails.supports(game.system)) {
+                    if (runCatching { Thumbnails.fetchCover(game) }.getOrDefault(false)) ok = true
+                }
+                if (ok) found++
             }
             scrape = null
             scrapeJob = null
-            showMessage(stopReason ?: "Busca concluída: $found de ${games.size} jogos encontrados")
+            val summary = "Busca concluída: $found de ${games.size} jogos atualizados"
+            showMessage(note?.let { "$it $summary (só capas)." } ?: summary)
             refreshNow()
         }
     }

@@ -502,7 +502,7 @@ fun SettingsScreen(state: AppState) {
             Column(Modifier.width(520.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Text("Capas, vídeos e sinopses", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold)
                 Text(
-                    "O Arcadia busca tudo no ScreenScraper. Entre com a sua conta gratuita do " +
+                    "O Arcadia busca capas, sinopses e vídeos na internet. Entre com a sua conta gratuita do " +
                         "screenscraper.fr para buscar mais rápido e com cota maior.",
                     color = ArcadiaColors.TextSecondary, fontSize = 15.sp, lineHeight = 22.sp,
                 )
@@ -534,7 +534,7 @@ fun SettingsScreen(state: AppState) {
                 }
                 if (!state.scraper.hasDevKey) {
                     Text(
-                        "Atenção: este APK foi gerado sem a chave de desenvolvedor do ScreenScraper, então a busca ainda não funciona.",
+                        "Por enquanto o app busca só as capas (acervo libretro-thumbnails). Sinopse e vídeo chegam quando a chave do ScreenScraper for configurada.",
                         color = Color(0xFFFFB86B), fontSize = 14.sp, lineHeight = 20.sp,
                     )
                 }
@@ -548,7 +548,7 @@ fun SettingsScreen(state: AppState) {
                 Spacer(Modifier.height(8.dp))
                 Text(
                     "Arcadia Games ${com.arcadiagames.tv.BuildConfig.VERSION_NAME} · software livre (GPL-3.0)\n" +
-                        "Emuladores: LibretroDroid e LemuroidCores · Dados: ScreenScraper.fr",
+                        "Emuladores: LibretroDroid e LemuroidCores · Dados: ScreenScraper.fr e libretro-thumbnails",
                     color = ArcadiaColors.TextMuted, fontSize = 13.sp, lineHeight = 19.sp,
                 )
             }
