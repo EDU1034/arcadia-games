@@ -58,11 +58,11 @@ class AppState(private val context: Context, private val scope: CoroutineScope) 
 
     private val uiPrefs = context.getSharedPreferences("arcadia_ui", Context.MODE_PRIVATE)
     /** Estilo da interface: roleta e temas do HyperSpin, ou streaming (estilo Netflix). */
-    var hyperSpinStyle by mutableStateOf(uiPrefs.getBoolean("hyperspin_style", false))
+    var hyperSpinStyle by mutableStateOf(uiPrefs.getBoolean("hub_style", true))
         private set
     fun changeStyle(on: Boolean) {
         hyperSpinStyle = on
-        uiPrefs.edit().putBoolean("hyperspin_style", on).apply()
+        uiPrefs.edit().putBoolean("hub_style", on).apply()
     }
     var hsMenuIndex = 0
     val hsGameIndex = HashMap<String, Int>()
@@ -71,6 +71,35 @@ class AppState(private val context: Context, private val scope: CoroutineScope) 
     private val cores = CoreManager(context)
 
     val recentGames: List<Game> get() = recentIds.mapNotNull { library.find(it) }
+
+    /** Recomendações: mesmo gênero e fabricante dos jogos que a pessoa joga (ou do jogo em foco). */
+    fun recommendations(focus: Game?, limit: Int = 14): Pair<String, List<Game>> {
+        val recents = recentGames
+        val seeds = (listOfNotNull(focus) + recents.take(5)).distinctBy { it.id }
+        val genre = seeds.firstNotNullOfOrNull { it.genre }
+        val makers = seeds.mapNotNull { it.developer }.toSet()
+        val systems = seeds.map { it.system.id }.toSet()
+        val exclude = seeds.map { it.id }.toSet() + recents.map { it.id }
+        val scored = library.all.asSequence()
+            .filter { it.id !in exclude }
+            .map { g ->
+                var score = 0.0
+                if (genre != null && g.genre.equals(genre, true)) score += 3
+                if (g.developer != null && g.developer in makers) score += 2
+                if (g.system.id in systems) score += 1
+                if (g.theme != null) score += 0.6
+                if (g.video != null) score += 0.4
+                if (g.cover != null) score += 0.3
+                g to score + (g.id.hashCode() and 0xFF) / 2550.0
+            }
+            .filter { it.second >= 1.0 }
+            .sortedByDescending { it.second }
+            .take(limit)
+            .map { it.first }
+            .toList()
+        val title = if (genre != null) "Porque você gosta de $genre" else "Recomendados para você"
+        return title to scored
+    }
 
     fun open(screen: Screen) {
         if (current == screen) return
@@ -120,7 +149,7 @@ class AppState(private val context: Context, private val scope: CoroutineScope) 
         }
     }
 
-    fun play(game: Game) {
+    fun play(game: Game, fresh: Boolean = false) {
         if (download != null) return
         scope.launch {
             val system = game.system
@@ -154,7 +183,7 @@ class AppState(private val context: Context, private val scope: CoroutineScope) 
             }
             recent.add(game.id)
             recentIds = recent.ids()
-            GameActivity.start(context, system.id, path, game.file.absolutePath, game.title)
+            GameActivity.start(context, system.id, path, game.file.absolutePath, game.title, fresh)
         }
     }
 

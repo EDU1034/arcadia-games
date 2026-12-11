@@ -104,7 +104,8 @@ class GameActivity : ComponentActivity() {
         lifecycleScope.launch {
             view.getGLRetroEvents().first { it is GLRetroView.GLRetroEvents.FrameRendered }
             gameStarted = true
-            val state = withContext(Dispatchers.IO) { saves.readState() }
+            val fresh = intent.getBooleanExtra(EXTRA_FRESH, false)
+            val state = if (fresh) null else withContext(Dispatchers.IO) { saves.readState() }
             if (state != null) {
                 withContext(Dispatchers.IO) { runCatching { view.unserializeState(state) } }
             }
@@ -213,10 +214,12 @@ class GameActivity : ComponentActivity() {
         private const val EXTRA_GAME_PATH = "game_path"
         private const val EXTRA_ORIGINAL_PATH = "original_path"
         private const val EXTRA_TITLE = "title"
+        private const val EXTRA_FRESH = "fresh"
 
-        fun start(context: Context, systemId: String, gamePath: String, originalPath: String, title: String) {
+        fun start(context: Context, systemId: String, gamePath: String, originalPath: String, title: String, fresh: Boolean = false) {
             context.startActivity(
                 Intent(context, GameActivity::class.java)
+                    .putExtra(EXTRA_FRESH, fresh)
                     .putExtra(EXTRA_SYSTEM, systemId)
                     .putExtra(EXTRA_GAME_PATH, gamePath)
                     .putExtra(EXTRA_ORIGINAL_PATH, originalPath)

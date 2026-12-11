@@ -66,9 +66,9 @@ fun ArcadiaApp(state: AppState, onRequestPermission: () -> Unit) {
                 val hs = state.hyperSpinStyle && !state.library.isEmpty
                 Box(Modifier.weight(1f)) {
                     when (val screen = state.current) {
-                        Screen.Home -> if (hs) HsMainMenu(state) else HomeScreen(state)
-                        Screen.Systems -> if (hs) HsMainMenu(state) else SystemsScreen(state)
-                        is Screen.System -> if (hs) HsSystemScreen(state, screen.id) else SystemScreen(state, screen.id)
+                        Screen.Home -> if (hs) HubMenuScreen(state) else HomeScreen(state)
+                        Screen.Systems -> if (hs) HubMenuScreen(state) else SystemsScreen(state)
+                        is Screen.System -> if (hs) HubGamesScreen(state, screen.id) else SystemScreen(state, screen.id)
                         Screen.Settings -> SettingsScreen(state)
                     }
                 }
@@ -564,8 +564,8 @@ fun SettingsScreen(state: AppState) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Estilo da tela", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    ActionButton("HyperSpin (roleta e temas)", primary = state.hyperSpinStyle) { state.changeStyle(true) }
-                    ActionButton("Streaming", primary = !state.hyperSpinStyle) { state.changeStyle(false) }
+                    ActionButton("Arcadia (HyperSpin + streaming)", primary = state.hyperSpinStyle) { state.changeStyle(true) }
+                    ActionButton("Só streaming", primary = !state.hyperSpinStyle) { state.changeStyle(false) }
                 }
                 Spacer(Modifier.height(8.dp))
                 Text("Sua biblioteca", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
