@@ -77,6 +77,9 @@ object Systems {
         GameSystem("neogeo", "Neo Geo", "Arcade", 1990, "FLIPERAMA",
             setOf("zip", "7z"), "fbneo", 0xFF3A2320, extractZip = false,
             biosNote = "Coloque neogeo.zip junto com os jogos, na pasta Arcadia/roms/neogeo"),
+        GameSystem("mame", "MAME", "Arcade", 1980, "FLIPERAMA",
+            setOf("zip"), "mame2003_plus", 0xFF3A2320, extractZip = false,
+            biosNote = "Use jogos no formato MAME 2003-Plus (romset 0.78)"),
 
         GameSystem("atari2600", "Atari 2600", "Atari", 1977, "8-BIT",
             setOf("a26", "bin", "zip"), "stella", 0xFF2E2A22),

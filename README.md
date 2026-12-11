@@ -32,6 +32,7 @@ com o mesmo nome do arquivo do jogo.
 | segacd | Sega CD | Genesis Plus GX (precisa de BIOS) |
 | psx | PlayStation | PCSX ReARMed |
 | arcade / neogeo | Arcade / Neo Geo | FinalBurn Neo |
+| mame | Arcade (MAME) | MAME 2003-Plus (romset 0.78) |
 | atari2600 / atari7800 / lynx | Atari | Stella / ProSystem / Handy |
 | pcengine / ngp / wonderswan | Outros | Mednafen |
 
@@ -45,7 +46,7 @@ Localmente: Android Studio (JDK 17) → abrir a pasta do projeto → Run.
 ## Licença e créditos
 
 Arcadia Games é software livre, licenciado sob a **GNU GPL v3** (arquivo `LICENSE`). É gratuito e
-alguns emuladores usados (Snes9x, Genesis Plus GX, FinalBurn Neo) têm licença **não comercial**:
+alguns emuladores usados (Snes9x, Genesis Plus GX, FinalBurn Neo, MAME 2003-Plus) têm licença **não comercial**:
 o app não pode ser vendido.
 
 - [LibretroDroid](https://github.com/Swordfish90/LibretroDroid) — frontend libretro para Android (GPL-3.0), de Filippo Scognamiglio
