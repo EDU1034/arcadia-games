@@ -42,7 +42,7 @@ class Scraper(private val context: Context) {
 
     /** Busca um jogo. Retorna Stop quando não adianta continuar (cota esgotada, login errado...). */
     suspend fun scrape(game: Game): Result = withContext(Dispatchers.IO) {
-        val systemId = SYSTEM_IDS[game.system.id]
+        val systemId = SYSTEM_IDS[game.system.id] ?: idByCore(game.system)
         val file = game.file
         val params = linkedMapOf(
             "devid" to BuildConfig.SS_DEVID,
@@ -159,6 +159,20 @@ class Scraper(private val context: Context) {
                 if (tmp.length() > 2048) tmp.renameTo(target) else tmp.delete()
             }
             c.disconnect()
+        }
+    }
+
+    /** Sistemas vindos do HyperSpin (MAME, SNK Neo Geo, Classics, Dreamcast...): descobre pelo emulador e pelo nome. */
+    private fun idByCore(system: GameSystem): Int? {
+        val n = system.name.lowercase()
+        return when {
+            n.contains("neo geo") && !n.contains("pocket") && !n.contains(" cd") -> 142
+            system.core.startsWith("mame") || system.core == "fbneo" -> 75
+            system.core == "flycast" -> if (n.contains("naomi")) 56 else 23
+            system.core == "mednafen_saturn" -> 22
+            system.core == "bluemsx" -> if (n.contains("msx2")) 116 else 113
+            system.core == "dolphin" -> 13
+            else -> null
         }
     }
 

@@ -42,11 +42,20 @@ object Thumbnails {
 
     private val REGIONS = listOf("(USA)", "(USA, Europe)", "(World)", "(Europe)", "(Brazil)", "(Japan, USA)", "(Japan)")
 
-    fun supports(system: GameSystem) = SYSTEMS.containsKey(system.id)
+    fun supports(system: GameSystem) = nameFor(system) != null
+
+    private fun nameFor(system: GameSystem): String? = SYSTEMS[system.id] ?: when {
+        system.core.startsWith("mame") -> "MAME"
+        system.core == "flycast" -> "Sega - Dreamcast"
+        system.core == "mednafen_saturn" -> "Sega - Saturn"
+        system.core == "bluemsx" -> "Microsoft - MSX"
+        system.core == "dolphin" -> "Nintendo - GameCube"
+        else -> null
+    }
 
     /** Baixa a capa para Arcadia/media/<sistema>/covers/<arquivo>.png. Retorna true se achou. */
     suspend fun fetchCover(game: Game): Boolean = withContext(Dispatchers.IO) {
-        val systemName = SYSTEMS[game.system.id] ?: return@withContext false
+        val systemName = nameFor(game.system) ?: return@withContext false
         val target = File(ArcadiaPaths.media(game.system), "covers/${game.file.nameWithoutExtension}.png")
         if (target.exists()) return@withContext true
 
