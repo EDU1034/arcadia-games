@@ -17,6 +17,8 @@ data class Game(
     val developer: String?,
     val cover: File?,
     val video: File?,
+    /** Logo do jogo (wheel do HyperSpin), mostrado no destaque no lugar do nome. */
+    val logo: File? = null,
 ) {
     /** Identificador estável: sistema + caminho do arquivo (único entre memória interna e USB). */
     val id: String get() = "${system.id}:${file.absolutePath}"
@@ -24,7 +26,13 @@ data class Game(
     val baseName: String get() = file.nameWithoutExtension
 }
 
-data class Library(val bySystem: Map<String, List<Game>>) {
+data class Library(
+    val bySystem: Map<String, List<Game>>,
+    /** Logos dos sistemas (vindos do HyperSpin, quando houver). */
+    val systemLogos: Map<String, File> = emptyMap(),
+    /** Sistemas do HyperSpin com jogos que o Arcadia ainda não roda. */
+    val unsupported: Set<String> = emptySet(),
+) {
     val all: List<Game> get() = bySystem.values.flatten()
     val isEmpty: Boolean get() = bySystem.values.all { it.isEmpty() }
     fun games(systemId: String): List<Game> = bySystem[systemId].orEmpty()
@@ -138,9 +146,23 @@ object LibraryScanner {
             val dirs = roots.flatMap { root -> system.folders.map { File(root, it) } }.filter { it.isDirectory }
             found.getOrPut(system.id) { mutableListOf() }.addAll(dirs.flatMap { scanFolder(system, it) })
         }
+        val systemLogos = HashMap<String, File>()
+        val unsupported = linkedSetOf<String>()
+        // HyperSpin (memória interna ou USB): usa jogos, base de dados, vídeos, capas e logos dele.
+        val internal = Environment.getExternalStorageDirectory()
+        val volumes = ArcadiaPaths.externalVolumes(context)
+        val hyperSpinRoots = mutableListOf<File>()
+        (listOf(internal) + volumes).forEach { volume ->
+            runCatching { HyperSpinScanner.scan(volume) }.getOrNull()?.let { hs ->
+                hs.games.forEach { (id, games) -> found.getOrPut(id) { mutableListOf() }.addAll(games) }
+                hs.systemLogos.forEach { (id, f) -> if (!systemLogos.containsKey(id)) systemLogos[id] = f }
+                unsupported.addAll(hs.unsupported)
+                hyperSpinRoots.addAll(hs.roots)
+            }
+        }
         // Pen drive / HD: varre o USB inteiro, em qualquer pasta, e descobre o sistema sozinho.
-        ArcadiaPaths.externalVolumes(context).forEach { volume ->
-            runCatching { UsbScanner.scan(volume, roots) }.getOrNull()?.forEach { (id, games) ->
+        volumes.forEach { volume ->
+            runCatching { UsbScanner.scan(volume, roots + hyperSpinRoots) }.getOrNull()?.forEach { (id, games) ->
                 found.getOrPut(id) { mutableListOf() }.addAll(games)
             }
         }
@@ -151,7 +173,7 @@ object LibraryScanner {
                 .map { ScrapedMedia.fill(it) }
                 .sortedBy { it.title.lowercase() }
         }
-        return Library(result)
+        return Library(result, systemLogos, unsupported)
     }
 
     private fun scanFolder(system: GameSystem, dir: File): List<Game> {

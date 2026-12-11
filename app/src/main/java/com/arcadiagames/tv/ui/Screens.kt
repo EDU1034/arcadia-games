@@ -166,9 +166,9 @@ fun HomeScreen(state: AppState) {
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text(metaLine(focusedGame.system, focusedGame), color = ArcadiaColors.AccentLight, fontSize = 13.sp, letterSpacing = 1.sp)
-                Text(focusedGame.title, color = Color.White, fontSize = 44.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 48.sp)
+                GameTitle(focusedGame, fontSize = 44.sp, logoHeight = 96.dp)
                 Text(
-                    focusedGame.description ?: "Aperte A para jogar.",
+                    focusedGame.description ?: listOfNotNull(focusedGame.title.takeIf { focusedGame.logo != null }, focusedGame.developer).joinToString(" · ").ifEmpty { "Aperte A para jogar." },
                     color = ArcadiaColors.TextSecondary,
                     fontSize = 15.sp,
                     maxLines = 3,
@@ -300,7 +300,7 @@ fun SystemsScreen(state: AppState) {
                         ) {
                             itemsIndexed(group, key = { _, s -> s.id }) { index, system ->
                                 val mod = if (index == 0 && requester != null) Modifier.focusRequester(requester) else Modifier
-                                SystemTile(system, lib.games(system.id).size, mod, onFocused = { focused = system }) {
+                                SystemTile(system, lib.games(system.id).size, lib.systemLogos[system.id], mod, onFocused = { focused = system }) {
                                     if (lib.games(system.id).isEmpty()) {
                                         state.showMessage("Copie os jogos de ${system.name} para Arcadia/roms/${system.id} e atualize a biblioteca.")
                                     } else {
@@ -317,8 +317,19 @@ fun SystemsScreen(state: AppState) {
 }
 
 @Composable
-private fun SystemTile(system: GameSystem, count: Int, modifier: Modifier, onFocused: () -> Unit, onClick: () -> Unit) {
+private fun SystemTile(system: GameSystem, count: Int, logo: java.io.File?, modifier: Modifier, onFocused: () -> Unit, onClick: () -> Unit) {
     FocusBox(modifier.width(190.dp).height(88.dp), onFocused = onFocused, onClick = onClick) {
+        if (logo != null) {
+            Box(Modifier.fillMaxSize().background(Color(system.color)).padding(horizontal = 14.dp, vertical = 8.dp)) {
+                coil.compose.AsyncImage(
+                    model = logo, contentDescription = system.name,
+                    contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                    modifier = Modifier.fillMaxWidth().height(52.dp).align(Alignment.TopCenter),
+                )
+                Text(if (count == 1) "1 jogo" else "$count jogos", color = Color(0xB3FFFFFF), fontSize = 12.sp, modifier = Modifier.align(Alignment.BottomStart))
+            }
+            return@FocusBox
+        }
         Column(
             Modifier.fillMaxSize().background(Color(system.color)).padding(horizontal = 14.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.SpaceBetween,
@@ -391,7 +402,7 @@ fun SystemScreen(state: AppState, systemId: String) {
             GamePreview(game, Modifier.size(width = 380.dp, height = 214.dp).clip(RoundedCornerShape(10.dp)))
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(metaLine(system, game), color = ArcadiaColors.AccentLight, fontSize = 13.sp, letterSpacing = 1.sp)
-                Text(game.title, color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                GameTitle(game, fontSize = 34.sp, logoHeight = 64.dp, maxLines = 1)
                 Text(
                     game.description ?: "Sem sinopse ainda. Adicione um gamelist.xml (gerado pelo Skraper) para ver a sinopse completa aqui.",
                     color = ArcadiaColors.TextSecondary,
@@ -545,6 +556,12 @@ fun SettingsScreen(state: AppState) {
                 Chip("$withCover com capa")
                 Chip("$withVideo com vídeo")
                 Chip("$withDesc com sinopse")
+                if (state.library.unsupported.isNotEmpty()) {
+                    Text(
+                        "No HyperSpin também há: ${state.library.unsupported.joinToString(", ")} (ainda não suportados).",
+                        color = ArcadiaColors.TextMuted, fontSize = 13.sp, lineHeight = 19.sp, modifier = Modifier.width(360.dp),
+                    )
+                }
                 Spacer(Modifier.height(8.dp))
                 Text(
                     "Arcadia Games ${com.arcadiagames.tv.BuildConfig.VERSION_NAME} · software livre (GPL-3.0)\n" +

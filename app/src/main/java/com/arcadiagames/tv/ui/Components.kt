@@ -182,8 +182,13 @@ fun ArcadiaLogo() {
 @Composable
 fun GameArt(game: Game, modifier: Modifier = Modifier, contentScale: ContentScale = ContentScale.Crop) {
     val cover = game.cover
+    val logo = game.logo
     if (cover != null) {
         AsyncImage(model = cover, contentDescription = game.title, contentScale = contentScale, modifier = modifier)
+    } else if (logo != null) {
+        Box(modifier.background(Color(game.system.color)).padding(12.dp), contentAlignment = Alignment.Center) {
+            AsyncImage(model = logo, contentDescription = game.title, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
+        }
     } else {
         Box(modifier.background(Color(game.system.color)), contentAlignment = Alignment.BottomStart) {
             Column(Modifier.padding(10.dp)) {
@@ -298,5 +303,22 @@ fun CenterMessage(title: String, body: String, modifier: Modifier = Modifier, ac
         Text(body, color = ArcadiaColors.TextSecondary, fontSize = 16.sp, textAlign = TextAlign.Center, lineHeight = 24.sp)
         Spacer(Modifier.height(24.dp))
         actions()
+    }
+}
+
+/** Título do jogo: o logo (wheel do HyperSpin) quando houver, senão o nome em texto. */
+@Composable
+fun GameTitle(game: Game, fontSize: androidx.compose.ui.unit.TextUnit, logoHeight: Dp, maxLines: Int = 2) {
+    val logo = game.logo
+    if (logo != null) {
+        AsyncImage(
+            model = logo,
+            contentDescription = game.title,
+            contentScale = ContentScale.Fit,
+            alignment = Alignment.CenterStart,
+            modifier = Modifier.height(logoHeight).width(logoHeight * 3.6f),
+        )
+    } else {
+        Text(game.title, color = Color.White, fontSize = fontSize, fontWeight = FontWeight.Bold, maxLines = maxLines, overflow = TextOverflow.Ellipsis, lineHeight = fontSize * 1.1f)
     }
 }
