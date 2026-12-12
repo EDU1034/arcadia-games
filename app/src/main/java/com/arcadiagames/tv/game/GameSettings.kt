@@ -43,8 +43,8 @@ enum class PadAction(val keyCode: Int, val label: String, val role: String) {
     OPTIONS(KeyEvent.KEYCODE_BUTTON_START, "Options", "Start / começar"),
     L3(KeyEvent.KEYCODE_BUTTON_THUMBL, "L3", "Analógico esquerdo apertado"),
     R3(KeyEvent.KEYCODE_BUTTON_THUMBR, "R3", "Analógico direito apertado"),
-    COIN20(PadAction.CODE_COIN20, "Inserir 20 fichas", "Coloca 20 créditos de uma vez"),
-    MENU(PadAction.CODE_MENU, "Menu do Arcadia", "Pausa e abre o menu (salvar, imagem, sair)");
+    COIN20(-2, "Inserir 20 fichas", "Coloca 20 créditos de uma vez"),
+    MENU(-3, "Menu do Arcadia", "Pausa e abre o menu (salvar, imagem, sair)");
 
     /** É um botão do jogo (vai para o emulador) ou uma função do Arcadia. */
     val isGameButton: Boolean get() = keyCode > 0
