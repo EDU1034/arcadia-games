@@ -100,6 +100,7 @@ class GameActivity : ComponentActivity() {
             isFocusable = false
             isFocusableInTouchMode = false
         }
+        setupSurfaceSize(view)
         lifecycle.addObserver(view)
         retroView = view
 
@@ -131,7 +132,7 @@ class GameActivity : ComponentActivity() {
             }
             loadingLabel?.let { root.removeView(it) }
             loadingLabel = null
-            runCatching { applyScreenSize() }
+
         }
     }
 
@@ -166,20 +167,26 @@ class GameActivity : ComponentActivity() {
      * (2x a altura da tela, ex.: 2880x2160) e a TV reduz para a tela inteira — nada de esticar a imagem pronta.
      * Original: quadro do tamanho da tela, jogo na proporção certa.
      */
+    private var startedFull = false
+
+    /** Define o tamanho do quadro ANTES de o emulador começar (trocar com o jogo rodando derruba o emulador). */
+    private fun setupSurfaceSize(view: GLRetroView) {
+        startedFull = GameSettings.size(this, systemId) == ScreenSize.FULL
+        if (!startedFull) return
+        runCatching {
+            val m = resources.displayMetrics
+            val h = minOf(m.widthPixels, m.heightPixels)
+            val bh = (h * 2).coerceAtMost(2160)
+            view.holder.setFixedSize(bh * 4 / 3, bh)
+        }
+    }
+
+    /** Mudança de tamanho feita no menu vale a partir da próxima vez que o jogo abrir. */
     private fun applyScreenSize() {
-        val view = retroView ?: return
         val full = GameSettings.size(this, systemId) == ScreenSize.FULL
-        view.post {
-            runCatching {
-                view.scaleX = 1f
-                val h = view.height
-                if (full && h > 0) {
-                    val bh = (h * 2).coerceAtMost(2160)
-                    view.holder.setFixedSize(bh * 4 / 3, bh)
-                } else {
-                    view.holder.setSizeFromLayout()
-                }
-            }
+        if (full != startedFull) {
+            Toast.makeText(this, "O novo tamanho de tela vale quando o jogo abrir de novo.", Toast.LENGTH_LONG).show()
+            startedFull = full
         }
     }
 
