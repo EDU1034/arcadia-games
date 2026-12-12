@@ -107,7 +107,7 @@ object GameSettings {
         if (crashed != null) {
             // Fechou no meio: na próxima vez usa uma configuração mais leve (passo a passo).
             // Fechou no meio: na próxima vez abre no modo mais seguro (sem Ultra HD, filtro simples, sem o save automático).
-            val e = p.edit().putBoolean("crash_fallback", true).putInt("hq2_level", 0)
+            val e = p.edit().putBoolean("crash_fallback", true).putInt("hq2_level", 1)
             e.putString("filter_$crashed", VideoFilter.SMOOTH.name)
             e.apply()
         }

@@ -207,8 +207,8 @@ class GameActivity : ComponentActivity() {
     private fun setupSurfaceSize(view: GLRetroView) {
         startedFull = GameSettings.size(this, systemId) == ScreenSize.FULL
         if (!startedFull) return
-        val level = GameSettings.hqLevel(this)
-        if (level <= 0) return
+        // Tela cheia (wide) sempre usa o quadro 4:3 esticado; a qualidade só escolhe 1x ou 2x.
+        val level = GameSettings.hqLevel(this).coerceIn(1, 2)
         runCatching {
             val m = resources.displayMetrics
             val h = minOf(m.widthPixels, m.heightPixels)
@@ -392,18 +392,23 @@ class GameActivity : ComponentActivity() {
         }
 
         val view = retroView ?: return super.dispatchKeyEvent(event)
-        // Start/Select: o Shield às vezes manda "apertou e soltou" no mesmo instante (o Options chega como Menu).
-        // O jogo de console lê o botão quadro a quadro e não vê um toque tão curto: segura pelo menos 150 ms.
+        // Start/Select: vão direto para o emulador, no jogador certo.
+        // O emulador só aceita botão de "controle de jogo"; no Shield o Options do PS4 pode chegar por um
+        // aparelho que não conta como controle (aí o Start era ignorado). E o toque é segurado 150 ms,
+        // porque jogo de console lê o botão quadro a quadro e não via um toque rápido demais.
         if (code == KeyEvent.KEYCODE_BUTTON_START || code == KeyEvent.KEYCODE_BUTTON_SELECT) {
+            val port = ((original.device?.controllerNumber ?: 0) - 1).coerceIn(0, 3)
             if (down) {
-                if (event.repeatCount == 0) shortPressDown[code] = android.os.SystemClock.uptimeMillis()
+                if (event.repeatCount == 0) {
+                    shortPressDown[code] = android.os.SystemClock.uptimeMillis()
+                    view.sendKeyEvent(KeyEvent.ACTION_DOWN, code, port)
+                }
             } else {
                 val held = android.os.SystemClock.uptimeMillis() - (shortPressDown[code] ?: 0L)
-                if (held < 150) {
-                    window.decorView.postDelayed({ retroView?.onKeyUp(code, event) }, 150 - held)
-                    return true
-                }
+                val wait = (150 - held).coerceAtLeast(0)
+                window.decorView.postDelayed({ retroView?.sendKeyEvent(KeyEvent.ACTION_UP, code, port) }, wait)
             }
+            return true
         }
         val handled = when (event.action) {
             KeyEvent.ACTION_DOWN -> view.onKeyDown(code, event)
