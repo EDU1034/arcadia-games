@@ -394,10 +394,11 @@ class AppState(private val context: Context, private val scope: CoroutineScope) 
         scope.launch {
             val current = library
             val lib = withContext(Dispatchers.IO) {
+                val hs = ScrapedMedia.HsIndex()
                 val by = current.bySystem.mapValues { (sid, list) ->
                     val sys = Systems.byId(sid) ?: return@mapValues list
                     val idx = ScrapedMedia.index(sys)
-                    list.map { ScrapedMedia.fill(it, idx) }
+                    list.map { ScrapedMedia.fill(it, idx, hs) }
                 }
                 current.copy(bySystem = by).also { LibraryCache.save(context, it) }
             }

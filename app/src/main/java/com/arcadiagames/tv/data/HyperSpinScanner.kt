@@ -206,6 +206,10 @@ object HyperSpinScanner {
 
             // Arcade sem o jogo na própria base: usa o nome da base do MAME (ex.: "sfa" -> "Street Fighter Alpha").
             val mameDb = if (arcade && !hsName.equals("MAME", true)) dbFor("MAME") else emptyMap()
+            // Pasta de mídia do sistema no HD (prefere a raiz que já tem as capas Artwork3).
+            val hsMedia = roots.mapNotNull { r -> childIgnoreCase(r, "Media")?.let { childIgnoreCase(it, hsName) } }
+                .let { dirs -> dirs.firstOrNull { d -> names(d).any { it.equals("Images", true) } } ?: dirs.firstOrNull() }
+                ?: childIgnoreCase(roots.first(), "Media")?.let { File(it, hsName) }
             val out = ArrayList<Game>(files.size)
             for (file in files) {
                 val key = file.nameWithoutExtension.lowercase()
@@ -227,6 +231,7 @@ object HyperSpinScanner {
                         logo = wheels(key),
                         theme = themes[key] ?: fallbackThemes[key] ?: defaultTheme,
                         launcher = launcher,
+                        hsMedia = hsMedia,
                     )
                 )
             }

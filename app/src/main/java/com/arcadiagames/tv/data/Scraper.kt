@@ -99,13 +99,13 @@ class Scraper(private val context: Context) {
 
         // Capa (caixa 2D) e vídeo
         val medias = jeu.optJSONArray("medias")
-        mediaUrl(medias, listOf("box-2D"), REGIONS)?.let { url ->
-            download("$url&maxwidth=480", File(media, "covers/$base.png"))
-        } ?: mediaUrl(medias, listOf("ss"), REGIONS)?.let { url ->
-            download("$url&maxwidth=480", File(media, "covers/$base.png"))
+        (mediaUrl(medias, listOf("box-2D"), REGIONS) ?: mediaUrl(medias, listOf("ss"), REGIONS))?.let { url ->
+            if (MediaTarget.existing(game, MediaTarget.Kind.COVER) == null)
+                MediaTarget.save(game, MediaTarget.Kind.COVER) { t -> download("$url&maxwidth=480", t) }
         }
         mediaUrl(medias, listOf("video-normalized", "video"), null)?.let { url ->
-            download(url, File(media, "videos/$base.mp4"))
+            if (MediaTarget.existing(game, MediaTarget.Kind.VIDEO) == null)
+                MediaTarget.save(game, MediaTarget.Kind.VIDEO) { t -> download(url, t) }
         }
         Result.Found
     }
@@ -145,8 +145,8 @@ class Scraper(private val context: Context) {
         code to text
     }.getOrDefault(0 to "")
 
-    private fun download(url: String, target: File) {
-        runCatching {
+    private fun download(url: String, target: File): Boolean = runCatching {
+        run {
             target.parentFile?.mkdirs()
             val tmp = File(target.parentFile, target.name + ".part")
             val c = URL(url).openConnection() as HttpURLConnection
@@ -156,11 +156,16 @@ class Scraper(private val context: Context) {
             if (c.responseCode == 200) {
                 c.inputStream.use { input -> tmp.outputStream().use { input.copyTo(it) } }
                 // O ScreenScraper responde com texto curto (ex.: "NOMEDIA") quando não há mídia.
-                if (tmp.length() > 2048) tmp.renameTo(target) else tmp.delete()
+                val ok = tmp.length() > 2048 && tmp.renameTo(target)
+                if (!ok) tmp.delete()
+                c.disconnect()
+                ok
+            } else {
+                c.disconnect()
+                false
             }
-            c.disconnect()
         }
-    }
+    }.getOrDefault(false)
 
     /** Sistemas vindos do HyperSpin (MAME, SNK Neo Geo, Classics, Dreamcast...): descobre pelo emulador e pelo nome. */
     private fun idByCore(system: GameSystem): Int? {
@@ -231,6 +236,30 @@ object ScrapedMedia {
             videos = byBase("videos", setOf("mp4")),
             info = byBase("info", setOf("json")).keys,
         )
+    }
+
+    /** Capas/vídeos já salvos na pasta do HyperSpin (lidos uma vez por pasta). */
+    class HsIndex {
+        private val cache = HashMap<String, Pair<Set<String>, Set<String>>>()
+        fun lookup(dir: File, base: String): Pair<File?, File?> {
+            val (covers, videos) = cache.getOrPut(dir.absolutePath) {
+                val c = File(dir, "Images/Artwork3").list()?.toSet().orEmpty()
+                val v = File(dir, "Video").list()?.toSet().orEmpty()
+                c to v
+            }
+            return (if ("$base.png" in covers) File(dir, "Images/Artwork3/$base.png") else null) to
+                (if ("$base.mp4" in videos) File(dir, "Video/$base.mp4") else null)
+        }
+    }
+
+    fun fill(game: Game, index: MediaIndex, hs: HsIndex?): Game {
+        var g = game
+        val dir = g.hsMedia
+        if (hs != null && dir != null && (g.cover == null || g.video == null)) {
+            val (c, v) = hs.lookup(dir, g.file.nameWithoutExtension)
+            g = g.copy(cover = g.cover ?: c, video = g.video ?: v)
+        }
+        return fill(g, index)
     }
 
     fun fill(game: Game, index: MediaIndex): Game {

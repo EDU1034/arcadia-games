@@ -77,15 +77,13 @@ object ArcadeDb {
         // Sem capa: usa o flyer (cartaz original do fliperama).
         if (game.cover == null) {
             r.optString("url_image_flyer").takeIf { it.isNotBlank() }?.let { url ->
-                val target = File(ArcadiaPaths.media(game.system), "covers/${game.file.nameWithoutExtension}.png")
-                if (!target.exists()) runCatching { download(url, target) }
+                if (MediaTarget.existing(game, MediaTarget.Kind.COVER) == null) MediaTarget.save(game, MediaTarget.Kind.COVER) { t -> download(url, t) }
             }
         }
         // Sem vídeo: baixa o vídeo curto de gameplay.
         if (game.video == null) {
             r.optString("url_video_shortplay").takeIf { it.isNotBlank() }?.let { url ->
-                val target = File(ArcadiaPaths.media(game.system), "videos/${game.file.nameWithoutExtension}.mp4")
-                if (!target.exists()) runCatching { download(url, target) }
+                if (MediaTarget.existing(game, MediaTarget.Kind.VIDEO) == null) MediaTarget.save(game, MediaTarget.Kind.VIDEO) { t -> download(url, t) }
             }
         }
         desc != null || game.cover == null || game.video == null
@@ -102,20 +100,20 @@ object ArcadeDb {
         return body.joinToString("\n").trim().replace(Regex("\n{3,}"), "\n\n").takeIf { it.length > 20 }
     }
 
-    private fun download(url: String, target: File) {
+    private fun download(url: String, target: File): Boolean = runCatching {
         val c = URL(url).openConnection() as HttpURLConnection
         c.connectTimeout = 20_000; c.readTimeout = 30_000
         c.setRequestProperty("User-Agent", "ArcadiaGames")
         try {
-            if (c.responseCode != 200) return
+            if (c.responseCode != 200) return@runCatching false
             target.parentFile?.mkdirs()
             val tmp = File(target.parentFile, target.name + ".part")
             c.inputStream.use { i -> tmp.outputStream().use { i.copyTo(it) } }
-            if (tmp.length() > 1024) tmp.renameTo(target) else tmp.delete()
+            if (tmp.length() > 1024 && tmp.renameTo(target)) true else { tmp.delete(); false }
         } finally {
             c.disconnect()
         }
-    }
+    }.getOrDefault(false)
 }
 
 /**

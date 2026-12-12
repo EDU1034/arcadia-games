@@ -26,6 +26,7 @@ object LibraryCache {
                     g.developer?.let { put("dv", it) }; g.cover?.let { put("c", it.absolutePath) }
                     g.video?.let { put("vd", it.absolutePath) }; g.logo?.let { put("l", it.absolutePath) }
                     g.theme?.let { put("th", it.absolutePath) }
+                    g.hsMedia?.let { put("hm", it.absolutePath) }
                     g.launcher?.let { put("lp", it.packageName); it.activity?.let { a -> put("la", a) }; it.retroArchCore?.let { c -> put("lc", c) } }
                 })
             }
@@ -60,6 +61,7 @@ object LibraryCache {
                     description = s("d"), year = s("y"), genre = s("g"), players = s("p"), developer = s("dv"),
                     cover = file("c"), video = file("vd"), logo = file("l"), theme = file("th"),
                     launcher = s("lp")?.let { ExternalLauncher(it, s("la"), s("lc")) },
+                    hsMedia = file("hm"),
                 )
             )
         }

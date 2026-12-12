@@ -56,8 +56,7 @@ object Thumbnails {
     /** Baixa a capa para Arcadia/media/<sistema>/covers/<arquivo>.png. Retorna true se achou. */
     suspend fun fetchCover(game: Game): Boolean = withContext(Dispatchers.IO) {
         val systemName = nameFor(game.system) ?: return@withContext false
-        val target = File(ArcadiaPaths.media(game.system), "covers/${game.file.nameWithoutExtension}.png")
-        if (target.exists()) return@withContext true
+        if (MediaTarget.existing(game, MediaTarget.Kind.COVER) != null) return@withContext true
 
         val base = game.file.nameWithoutExtension
         val names = buildList {
@@ -70,7 +69,8 @@ object Thumbnails {
         // 1º capa da caixa; se não houver, tela de título.
         for (type in listOf("Named_Boxarts", "Named_Titles")) {
             for (name in names) {
-                if (download(url(systemName, type, name), target)) return@withContext true
+                val u = url(systemName, type, name)
+                if (MediaTarget.save(game, MediaTarget.Kind.COVER) { t -> download(u, t) } != null) return@withContext true
             }
         }
         false
@@ -91,6 +91,7 @@ object Thumbnails {
         try {
             if (c.responseCode != 200) return@runCatching false
             target.parentFile?.mkdirs()
+            if (target.parentFile?.canWrite() == false) return@runCatching false
             val tmp = File(target.parentFile, target.name + ".part")
             c.inputStream.use { input -> tmp.outputStream().use { input.copyTo(it) } }
             if (tmp.length() > 1024 && tmp.renameTo(target)) true else { tmp.delete(); false }

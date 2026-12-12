@@ -23,6 +23,8 @@ data class Game(
     val theme: File? = null,
     /** Emulador separado (app instalado) que abre este jogo, como no HyperSpin para Android. */
     val launcher: ExternalLauncher? = null,
+    /** Pasta Media/<Sistema> do HyperSpin no HD (onde salvar capa e vídeo baixados). */
+    val hsMedia: File? = null,
 ) {
     /** Identificador estável: sistema + caminho do arquivo (único entre memória interna e USB). */
     val id: String get() = "${system.id}:${file.absolutePath}"
