@@ -525,8 +525,6 @@ private fun DownloadOverlay(download: DownloadState) {
 
 @Composable
 fun SettingsScreen(state: AppState) {
-    var user by remember { mutableStateOf(state.scraper.userName) }
-    var pass by remember { mutableStateOf(state.scraper.userPassword) }
     val first = remember { FocusRequester() }
     LaunchedEffect(Unit) {
         delay(120)
@@ -551,43 +549,17 @@ fun SettingsScreen(state: AppState) {
         Box(Modifier.padding(horizontal = 56.dp).padding(bottom = 16.dp)) { ThemePicker(state) }
         Row(Modifier.padding(horizontal = 56.dp), horizontalArrangement = Arrangement.spacedBy(48.dp)) {
             Column(Modifier.width(520.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Text("Versão ${com.arcadiagames.tv.BuildConfig.VERSION_NAME}", color = Color(0xFFFFD36B), fontSize = 18.sp, fontWeight = FontWeight.Bold)
                 Text("Capas, vídeos e sinopses", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold)
                 Text(
-                    "O Arcadia busca capas, sinopses e vídeos na internet. Entre com a sua conta gratuita do " +
-                        "screenscraper.fr para buscar mais rápido e com cota maior.",
+                    "O Arcadia busca sozinho, em segundo plano, capas, sinopses e vídeos na internet " +
+                        "(Arcade Database, LaunchBox e libretro-thumbnails), sem conta e sem senha. " +
+                        "Tudo é salvo nas pastas do HyperSpin no HD externo.",
                     color = ArcadiaColors.TextSecondary, fontSize = 15.sp, lineHeight = 22.sp,
                 )
-                OutlinedTextField(
-                    value = user, onValueChange = { user = it }, singleLine = true,
-                    label = { Text("Usuário do ScreenScraper") }, colors = fieldColors,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                OutlinedTextField(
-                    value = pass, onValueChange = { pass = it }, singleLine = true,
-                    label = { Text("Senha do ScreenScraper") }, colors = fieldColors,
-                    visualTransformation = PasswordVisualTransformation(),
-                    modifier = Modifier.fillMaxWidth(),
-                )
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    ActionButton("Salvar conta") {
-                        state.scraper.userName = user
-                        state.scraper.userPassword = pass
-                        state.showMessage("Conta do ScreenScraper salva")
-                    }
-                    ActionButton("Buscar o que falta", primary = true) {
-                        state.scraper.userName = user
-                        state.scraper.userPassword = pass
-                        state.scrapeAll(onlyMissing = true)
-                    }
-                    ActionButton("Buscar tudo de novo") {
-                        state.scrapeAll(onlyMissing = false)
-                    }
-                }
-                if (!state.scraper.hasDevKey) {
-                    Text(
-                        "Por enquanto o app busca só as capas (acervo libretro-thumbnails). Sinopse e vídeo chegam quando a chave do ScreenScraper for configurada.",
-                        color = Color(0xFFFFB86B), fontSize = 14.sp, lineHeight = 20.sp,
-                    )
+                    ActionButton("Buscar o que falta", primary = true) { state.scrapeAll(onlyMissing = true) }
+                    ActionButton("Buscar tudo de novo") { state.scrapeAll(onlyMissing = false) }
                 }
             }
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -605,7 +577,7 @@ fun SettingsScreen(state: AppState) {
                 Spacer(Modifier.height(8.dp))
                 Text(
                     "Arcadia Games ${com.arcadiagames.tv.BuildConfig.VERSION_NAME} · software livre (GPL-3.0)\n" +
-                        "Emuladores: LibretroDroid e LemuroidCores · Dados: ScreenScraper.fr e libretro-thumbnails",
+                        "Emuladores: LibretroDroid e LemuroidCores · Dados: Arcade Database, LaunchBox e libretro-thumbnails",
                     color = ArcadiaColors.TextMuted, fontSize = 13.sp, lineHeight = 19.sp,
                 )
             }
