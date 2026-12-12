@@ -12,6 +12,7 @@ import com.arcadiagames.tv.data.ExternalLauncher
 import com.arcadiagames.tv.data.InfoStore
 import com.arcadiagames.tv.data.LaunchBoxDb
 import com.arcadiagames.tv.data.LibraryCache
+import com.arcadiagames.tv.data.ScrapeTried
 import com.arcadiagames.tv.data.Game
 import com.arcadiagames.tv.data.Library
 import com.arcadiagames.tv.data.LibraryScanner
@@ -61,6 +62,8 @@ class AppState(private val context: Context, private val scope: CoroutineScope) 
     val current: Screen get() = stack.last()
 
     var scrape by mutableStateOf<ScrapeState?>(null)
+    /** Busca silenciosa em segundo plano (sem tela). */
+    var backgroundStatus by mutableStateOf<String?>(null)
         private set
     private var scrapeJob: Job? = null
     val scraper = Scraper(context)
@@ -270,14 +273,23 @@ class AppState(private val context: Context, private val scope: CoroutineScope) 
      */
     fun scrapeAll(onlyMissing: Boolean = true, silent: Boolean = false) {
         if (scrapeJob != null) return
+        val tried = if (silent) ScrapeTried.load(context) else emptySet()
         val games = library.all.filter { g ->
-            !onlyMissing || g.cover == null || !InfoStore.hasDescription(g) || (ArcadeDb.supports(g) && g.video == null) ||
-                (scraper.hasDevKey && !ScrapedMedia.hasScraped(g) && g.video == null)
+            (!onlyMissing || g.cover == null || !InfoStore.hasDescription(g) || (ArcadeDb.supports(g) && g.video == null) ||
+                (scraper.hasDevKey && !ScrapedMedia.hasScraped(g) && g.video == null)) &&
+                g.id !in tried // em segundo plano não repete o que já procurou (fica salvo no aparelho)
         }
         if (games.isEmpty()) {
             if (!silent) showMessage("Todos os jogos já têm capa e sinopse.")
             return
         }
+        val attempted = mutableListOf<String>()
+        var saved = 0
+        fun flushTried() {
+            if (attempted.size > saved) { ScrapeTried.add(context, attempted.subList(saved, attempted.size).toList()); saved = attempted.size }
+        }
+        // Em segundo plano não mostra tela nenhuma; na busca manual mostra o progresso.
+        fun progress(st: ScrapeState) { if (silent) backgroundStatus = st.current else scrape = st }
         scrapeJob = scope.launch {
             var found = 0
             var note: String? = null
@@ -287,8 +299,10 @@ class AppState(private val context: Context, private val scope: CoroutineScope) 
             // 1) Arcade (MAME, Neo Geo, CPS, Classics): Arcade Database, pelo nome da ROM. Grátis, sem chave.
             for ((i, game) in arcade.withIndex()) {
                 if (InfoStore.hasDescription(game) && game.cover != null && game.video != null) continue
-                scrape = ScrapeState(i, arcade.size, "Fliperama: " + game.title, found)
+                progress(ScrapeState(i, arcade.size, "Fliperama: " + game.title, found))
                 if (runCatching { ArcadeDb.fetch(game) }.getOrDefault(false)) found++
+                attempted.add(game.id)
+                if (attempted.size - saved >= 50) withContext(Dispatchers.IO) { flushTried() }
                 delay(250)
             }
 
@@ -297,16 +311,17 @@ class AppState(private val context: Context, private val scope: CoroutineScope) 
             if (noDesc.isNotEmpty()) {
                 found += runCatching {
                     LaunchBoxDb.fill(context, noDesc) { phase, p ->
-                        scrape = ScrapeState((p * 100).toInt(), 100, phase, found)
+                        progress(ScrapeState((p * 100).toInt(), 100, phase, found))
                     }
                 }.getOrElse { note = "Não foi possível baixar a base de sinopses."; 0 }
+                if (note == null) attempted.addAll(noDesc.map { it.id })
             }
 
             // 3) ScreenScraper (se o APK tiver a chave): vídeo e o que ainda faltar. 4) Capas do libretro.
             var useScreenScraper = scraper.hasDevKey
             val rest = consoles.filter { g -> g.cover == null || (useScreenScraper && !InfoStore.hasDescription(g)) }
             for ((i, game) in rest.withIndex()) {
-                scrape = ScrapeState(i, rest.size, game.title, found)
+                progress(ScrapeState(i, rest.size, game.title, found))
                 var ok = false
                 if (useScreenScraper) {
                     when (val r = runCatching { scraper.scrape(game) }.getOrDefault(Scraper.Result.NotFound)) {
@@ -324,12 +339,17 @@ class AppState(private val context: Context, private val scope: CoroutineScope) 
                     if (runCatching { Thumbnails.fetchCover(game) }.getOrDefault(false)) ok = true
                 }
                 if (ok) found++
+                attempted.add(game.id)
             }
+            withContext(Dispatchers.IO) { flushTried() }
             scrape = null
+            backgroundStatus = null
             scrapeJob = null
-            val summary = "Sinopses e capas: $found jogos atualizados"
-            showMessage(note?.let { "$it $summary." } ?: summary)
-            refreshNow()
+            if (!silent) {
+                val summary = "Sinopses e capas: $found jogos atualizados"
+                showMessage(note?.let { "$it $summary." } ?: summary)
+            }
+            if (found > 0) refreshMedia()
         }
     }
 
@@ -339,6 +359,22 @@ class AppState(private val context: Context, private val scope: CoroutineScope) 
         scrape = null
         showMessage("Busca de capas interrompida")
         refreshNow()
+    }
+
+    /** Aplica as capas, vídeos e sinopses baixados sem varrer o HD de novo. */
+    private fun refreshMedia() {
+        scope.launch {
+            val current = library
+            val lib = withContext(Dispatchers.IO) {
+                val by = current.bySystem.mapValues { (sid, list) ->
+                    val sys = Systems.byId(sid) ?: return@mapValues list
+                    val idx = ScrapedMedia.index(sys)
+                    list.map { ScrapedMedia.fill(it, idx) }
+                }
+                current.copy(bySystem = by).also { LibraryCache.save(context, it) }
+            }
+            library = lib
+        }
     }
 
     private fun refreshNow() {
