@@ -54,9 +54,12 @@ class GameMenuActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val title = intent.getStringExtra(EXTRA_TITLE).orEmpty()
         val systemId = intent.getStringExtra(EXTRA_SYSTEM).orEmpty()
+        val slots = intent.getStringArrayExtra(EXTRA_SLOTS) ?: arrayOf("vazio", "vazio", "vazio", "vazio")
+        val speed = intent.getIntExtra(EXTRA_SPEED, 1)
+        val canRewind = intent.getBooleanExtra(EXTRA_REWIND, false)
         setContent {
             ArcadiaTheme {
-                PauseMenu(title, systemId) { action ->
+                PauseMenu(title, systemId, slots, speed, canRewind) { action ->
                     setResult(Activity.RESULT_OK, Intent().putExtra(EXTRA_ACTION, action))
                     finish()
                 }
@@ -74,6 +77,10 @@ class GameMenuActivity : ComponentActivity() {
         const val EXTRA_TITLE = "title"
         const val EXTRA_SYSTEM = "system"
         const val ACTION_COIN = "coin"
+        const val ACTION_REWIND = "rewind"
+        const val EXTRA_SLOTS = "slots"
+        const val EXTRA_SPEED = "speed"
+        const val EXTRA_REWIND = "can_rewind"
         const val ACTION_APPLY = "apply"
         const val EXTRA_ACTION = "action"
         const val ACTION_CONTINUE = "continue"
@@ -84,10 +91,10 @@ class GameMenuActivity : ComponentActivity() {
     }
 }
 
-private enum class MenuPage { MAIN, VIDEO, CONTROLS }
+private enum class MenuPage { MAIN, VIDEO, CONTROLS, SAVES }
 
 @Composable
-private fun PauseMenu(title: String, systemId: String, onAction: (String) -> Unit) {
+private fun PauseMenu(title: String, systemId: String, slots: Array<String>, speed: Int, canRewind: Boolean, onAction: (String) -> Unit) {
     val context = LocalContext.current
     var page by remember { mutableStateOf(MenuPage.MAIN) }
     var changed by remember { mutableStateOf(false) }
@@ -127,10 +134,15 @@ private fun PauseMenu(title: String, systemId: String, onAction: (String) -> Uni
                     Text(title, color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge)
                     ActionButton("Continuar", primary = true, modifier = Modifier.focusRequester(first)) { onAction(if (changed) GameMenuActivity.ACTION_APPLY else GameMenuActivity.ACTION_CONTINUE) }
                     ActionButton("🪙  Inserir 20 fichas (créditos)") { onAction(GameMenuActivity.ACTION_COIN) }
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        val next = when (speed) { 1 -> 2; 2 -> 4; else -> 1 }
+                        ActionButton("⏩  Acelerar: ${if (speed > 1) "${speed}x" else "não"}") { onAction("speed:$next") }
+                        if (canRewind) ActionButton("⏪  Voltar 10 s") { onAction(GameMenuActivity.ACTION_REWIND) }
+                    }
+                    ActionButton("💾  Slots de save (4)") { page = MenuPage.SAVES }
                     ActionButton("🖥  Imagem e resolução") { page = MenuPage.VIDEO }
                     ActionButton("🎮  Controle (padrão PS4)") { page = MenuPage.CONTROLS }
-                    ActionButton("Salvar progresso") { onAction(GameMenuActivity.ACTION_SAVE) }
-                    ActionButton("Carregar progresso salvo") { onAction(GameMenuActivity.ACTION_LOAD) }
+
                     ActionButton("Reiniciar o jogo") { onAction(GameMenuActivity.ACTION_RESET) }
                     ActionButton("Sair do jogo") { onAction(GameMenuActivity.ACTION_QUIT) }
                     Text("Ficha: Share · Começar: Options (Start) · Menu: botão PS ou Voltar.\nO progresso é salvo automaticamente ao sair.", color = ArcadiaColors.TextMuted, fontSize = 13.sp)
@@ -151,6 +163,23 @@ private fun PauseMenu(title: String, systemId: String, onAction: (String) -> Uni
                         OptionRow(sz.label, sz.hint, selected = sz == curS) { GameSettings.setSize(context, systemId, sz); refresh++; changed = true }
                     }
                     Text("A resolução interna dos jogos 3D (N64, PS1, PSP, Dreamcast) já fica no máximo do aparelho.", color = ArcadiaColors.TextMuted, fontSize = 12.sp)
+                    ActionButton("← Voltar", primary = true) { page = MenuPage.MAIN }
+                }
+                MenuPage.SAVES -> {
+                    Text("SLOTS DE SAVE", color = ArcadiaColors.AccentLight, fontSize = 13.sp, letterSpacing = 2.sp)
+                    Text("Salve em qualquer ponto e volte depois. O progresso também é salvo sozinho ao sair.", color = ArcadiaColors.TextMuted, fontSize = 13.sp)
+                    for (n in 1..4) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text("Slot $n", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(64.dp))
+                            Text(slots[n - 1], color = ArcadiaColors.TextMuted, fontSize = 13.sp, modifier = Modifier.width(110.dp))
+                            ActionButton("Salvar", modifier = if (n == 1) Modifier.focusRequester(first) else Modifier) { onAction("saveslot:$n") }
+                            if (slots[n - 1] != "vazio") ActionButton("Carregar") { onAction("loadslot:$n") }
+                        }
+                    }
+                    var hk by remember { mutableStateOf(GameSettings.hotkeys(context)) }
+                    ActionButton("Atalhos R3 acelerar / L3 voltar: ${if (hk) "ligados" else "desligados"}") {
+                        hk = !hk; GameSettings.setHotkeys(context, hk)
+                    }
                     ActionButton("← Voltar", primary = true) { page = MenuPage.MAIN }
                 }
                 MenuPage.CONTROLS -> {

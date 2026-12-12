@@ -68,6 +68,10 @@ object GameSettings {
         return f
     }
 
+    /** Atalhos R3 (acelerar) e L3 (voltar 5 s). Desligar para jogos que usam L3/R3. */
+    fun hotkeys(c: Context) = prefs(c).getBoolean("hotkeys", true)
+    fun setHotkeys(c: Context, on: Boolean) = prefs(c).edit().putBoolean("hotkeys", on).apply()
+
     fun launchOk(c: Context) = prefs(c).edit().remove("launching").apply()
 
     /** Qualidade do quadro na tela cheia: 2 = 2x (máxima), 1 = 1x, 0 = sem quadro fixo. */

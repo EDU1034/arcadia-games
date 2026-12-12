@@ -21,6 +21,16 @@ class SaveStore(system: GameSystem, rom: File) {
     fun readSram(): ByteArray? = sramFile.takeIf { it.exists() && it.length() > 0 }?.readBytes()
 
     fun writeState(data: ByteArray) = writeSafely(stateFile, data)
+
+    // Slots de save (1 a 4), além do automático
+    private fun slotFile(n: Int) = File(dir, "$base.slot$n.state")
+    fun writeSlot(n: Int, data: ByteArray) = writeSafely(slotFile(n), data)
+    fun readSlot(n: Int): ByteArray? = slotFile(n).takeIf { it.exists() && it.length() > 0 }?.readBytes()
+    fun slotLabel(n: Int): String {
+        val f = slotFile(n)
+        if (!f.exists()) return "vazio"
+        return java.text.SimpleDateFormat("dd/MM HH:mm", java.util.Locale.getDefault()).format(java.util.Date(f.lastModified()))
+    }
     fun writeSram(data: ByteArray) = writeSafely(sramFile, data)
 
     private fun writeSafely(target: File, data: ByteArray) {

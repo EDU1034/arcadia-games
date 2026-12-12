@@ -48,10 +48,17 @@ class GameActivity : ComponentActivity() {
     private var systemId: String = ""
     private var controlMap: Map<Int, Int> = emptyMap()
     private var crashFallback = false
+    private var speed = 1
+    /** Últimos estados do jogo (1 por segundo) para "voltar no tempo". */
+    private val rewind = java.util.ArrayDeque<ByteArray>()
+    private var rewindBytes = 0L
+    private var rewindEnabled = false
+    private var menuOpen = false
     @Volatile private var gameStarted = false
 
     private val menuLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val action = result.data?.getStringExtra(GameMenuActivity.EXTRA_ACTION) ?: GameMenuActivity.ACTION_CONTINUE
+        menuOpen = false
         // Aplica sempre o que foi escolhido no menu (mesmo se saiu pelo botão Voltar).
         applySettings()
         if (result.resultCode == Activity.RESULT_OK) runAfterResume(action)
@@ -132,6 +139,20 @@ class GameActivity : ComponentActivity() {
             loadingLabel?.let { root.removeView(it) }
             loadingLabel = null
 
+            // Voltar no tempo: guarda um estado por segundo (até ~30 s / 96 MB). Desligado nos sistemas pesados.
+            rewindEnabled = system.core !in setOf("mame2010", "mame2003_plus", "fbneo", "mupen64plus_next_gles3", "ppsspp", "flycast",
+                "mednafen_saturn", "dolphin", "citra", "melonds", "dosbox_pure")
+            if (rewindEnabled) launch {
+                while (true) {
+                    delay(1000)
+                    if (menuOpen || isFinishing) continue
+                    val st = withContext(Dispatchers.IO) { runCatching { view.serializeState() }.getOrNull() } ?: continue
+                    if (st.isEmpty()) continue
+                    rewind.addLast(st); rewindBytes += st.size
+                    while (rewind.size > 30 || rewindBytes > 96L * 1024 * 1024) rewindBytes -= rewind.removeFirst().size
+                }
+            }
+
         }
     }
 
@@ -154,10 +175,14 @@ class GameActivity : ComponentActivity() {
     }
 
     private fun openMenu() {
+        menuOpen = true
         menuLauncher.launch(
             Intent(this, GameMenuActivity::class.java)
                 .putExtra(GameMenuActivity.EXTRA_TITLE, intent.getStringExtra(EXTRA_TITLE))
                 .putExtra(GameMenuActivity.EXTRA_SYSTEM, systemId)
+                .putExtra(GameMenuActivity.EXTRA_SLOTS, Array(4) { saves.slotLabel(it + 1) })
+                .putExtra(GameMenuActivity.EXTRA_SPEED, speed)
+                .putExtra(GameMenuActivity.EXTRA_REWIND, rewindEnabled && rewind.isNotEmpty())
         )
     }
 
@@ -191,6 +216,19 @@ class GameActivity : ComponentActivity() {
         }
     }
 
+    /** Volta o jogo alguns segundos usando os estados guardados. */
+    private fun rewindSeconds(sec: Int) {
+        val view = retroView ?: return
+        if (!rewindEnabled || rewind.isEmpty()) {
+            Toast.makeText(this, "Voltar no tempo não está disponível neste jogo", Toast.LENGTH_SHORT).show(); return
+        }
+        var st: ByteArray? = null
+        repeat(sec.coerceAtMost(rewind.size)) { st = rewind.removeLast().also { rewindBytes -= it.size } }
+        val target = st ?: return
+        lifecycleScope.launch(Dispatchers.IO) { runCatching { view.unserializeState(target) } }
+        Toast.makeText(this, "⏪ Voltou $sec segundos", Toast.LENGTH_SHORT).show()
+    }
+
     /** Aplica filtro, tamanho e controle escolhidos no menu. */
     private fun applySettings() {
         retroView?.shader = GameSettings.filter(this, systemId).shader()
@@ -217,6 +255,25 @@ class GameActivity : ComponentActivity() {
                     }
                 }
                 GameMenuActivity.ACTION_RESET -> view.reset()
+                GameMenuActivity.ACTION_REWIND -> rewindSeconds(10)
+                else -> when {
+                    action.startsWith("speed:") -> {
+                        speed = action.removePrefix("speed:").toIntOrNull() ?: 1
+                        view.frameSpeed = speed
+                        Toast.makeText(this@GameActivity, if (speed > 1) "Acelerado ${speed}x" else "Velocidade normal", Toast.LENGTH_SHORT).show()
+                    }
+                    action.startsWith("saveslot:") -> {
+                        val n = action.removePrefix("saveslot:").toIntOrNull() ?: 1
+                        val ok = withContext(Dispatchers.IO) { runCatching { saves.writeSlot(n, view.serializeState()) }.isSuccess }
+                        Toast.makeText(this@GameActivity, if (ok) "Salvo no slot $n" else "Não foi possível salvar", Toast.LENGTH_SHORT).show()
+                    }
+                    action.startsWith("loadslot:") -> {
+                        val n = action.removePrefix("loadslot:").toIntOrNull() ?: 1
+                        val st = withContext(Dispatchers.IO) { saves.readSlot(n) }
+                        if (st == null) Toast.makeText(this@GameActivity, "Slot $n está vazio", Toast.LENGTH_SHORT).show()
+                        else { withContext(Dispatchers.IO) { runCatching { view.unserializeState(st) } }; rewind.clear(); rewindBytes = 0 }
+                    }
+                }
                 GameMenuActivity.ACTION_APPLY -> applySettings()
                 GameMenuActivity.ACTION_COIN -> {
                     applySettings()
@@ -262,6 +319,13 @@ class GameActivity : ComponentActivity() {
         ) else original
         val code = event.keyCode
         val down = event.action == KeyEvent.ACTION_DOWN
+        // Atalhos: segurar R3 acelera (3x); L3 volta 5 segundos.
+        if (code == KeyEvent.KEYCODE_BUTTON_THUMBR && GameSettings.hotkeys(this)) {
+            retroView?.frameSpeed = if (down) 3 else speed; return true
+        }
+        if (code == KeyEvent.KEYCODE_BUTTON_THUMBL && GameSettings.hotkeys(this)) {
+            if (down && event.repeatCount == 0) rewindSeconds(5); return true
+        }
 
         when (code) {
             // Menu de pausa: botão PS ou Voltar (ou Share + Options juntos).
