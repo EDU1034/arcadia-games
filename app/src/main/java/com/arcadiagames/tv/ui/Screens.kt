@@ -83,6 +83,7 @@ fun ArcadiaApp(state: AppState, onRequestPermission: () -> Unit) {
                             UiTheme.ROLETA_CURVA -> CurvedMenuScreen(state)
                             UiTheme.LISTA, UiTheme.GRADE, UiTheme.CARROSSEL, UiTheme.FANART -> SystemCarouselScreen(state)
                             UiTheme.STREAMING -> if (screen == Screen.Home) HomeScreen(state) else SystemsScreen(state)
+                            UiTheme.ES -> EsSystemScreen(state)
                         }
                         is Screen.System -> when (theme) {
                             UiTheme.ARCADIA -> HubGamesScreen(state, screen.id)
@@ -93,11 +94,13 @@ fun ArcadiaApp(state: AppState, onRequestPermission: () -> Unit) {
                             UiTheme.ROLETA_CURVA -> CurvedWheelScreen(state, screen.id)
                             UiTheme.FANART -> FanartScreen(state, screen.id)
                             UiTheme.STREAMING -> SystemScreen(state, screen.id)
+                            UiTheme.ES -> EsGamesScreen(state, screen.id)
                         }
                         Screen.Settings -> SettingsScreen(state)
+                        Screen.EsThemes -> EsThemeStoreScreen(state)
                     }
                 }
-                if (hs && state.current != Screen.Settings) Unit else when (state.current) {
+                if ((hs && state.current != Screen.Settings) || state.current == Screen.EsThemes) Unit else when (state.current) {
                     is Screen.System -> HintBar("A / ✕" to "jogar", "B / ○" to "voltar", "L1 R1" to "trocar sistema")
                     else -> HintBar("A / ✕" to "abrir", "B / ○" to "voltar", "↑" to "menu")
                 }

@@ -67,7 +67,8 @@ enum class UiTheme(val label: String, val hint: String) {
     ROLETA_CURVA("Roleta curva", "Tema do HyperSpin inteiro + roleta curva de faixas"),
     FANART("Fanart", "Arte do jogo na tela toda, ficha, vídeo inclinado e caixas"),
     ROLETA("Roleta clássica", "HyperSpin puro: tema inteiro e roleta"),
-    STREAMING("Streaming", "Fileiras de capas, como um app de filmes");
+    STREAMING("Streaming", "Fileiras de capas, como um app de filmes"),
+    ES("Tema do Batocera", "Usa um dos 84 temas do Batocera (baixe na loja)");
 
     companion object {
         fun from(name: String?, fallback: UiTheme) = entries.firstOrNull { it.name == name } ?: fallback
@@ -415,7 +416,10 @@ fun ThemePicker(state: AppState) {
         LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(vertical = 6.dp)) {
             itemsIndexed(UiTheme.entries.toList()) { _, t ->
                 val sel = state.uiTheme == t
-                FocusBox(Modifier.width(190.dp).height(118.dp).then(if (sel) Modifier.focusRequester(selFocus) else Modifier), onClick = { state.changeTheme(t) }) { focused ->
+                FocusBox(
+                    Modifier.width(190.dp).height(118.dp).then(if (sel) Modifier.focusRequester(selFocus) else Modifier),
+                    onClick = { if (t == UiTheme.ES) state.open(Screen.EsThemes) else state.changeTheme(t) },
+                ) { focused ->
                     Column(
                         Modifier.fillMaxSize().background(if (sel) ArcadiaColors.Accent.copy(alpha = 0.45f) else Color(0x22FFFFFF))
                             .border(if (sel) 2.dp else 0.dp, if (sel) Gold else Color.Transparent, RoundedCornerShape(10.dp)).padding(12.dp),
@@ -462,6 +466,9 @@ private fun ThemeThumb(t: UiTheme, modifier: Modifier) {
             UiTheme.ROLETA -> Row(Modifier.fillMaxSize()) {
                 Box(Modifier.weight(0.65f).fillMaxHeight().background(Color(0xFF5A2A6A)))
                 Column(Modifier.weight(0.35f), verticalArrangement = Arrangement.spacedBy(3.dp), horizontalAlignment = Alignment.CenterHorizontally) { repeat(5) { i -> Box(Modifier.fillMaxWidth(if (i == 2) 0.9f else 0.6f).height(5.dp).background(if (i == 2) Gold else bar)) } }
+            }
+            UiTheme.ES -> Box(Modifier.fillMaxSize().background(Color(0xFF1E3A5A)), contentAlignment = Alignment.Center) {
+                Text("84 temas", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
             }
             UiTheme.STREAMING -> Column(verticalArrangement = Arrangement.spacedBy(4.dp)) { repeat(2) { Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) { repeat(5) { Box(Modifier.size(22.dp, 14.dp).background(bar)) } } } }
         }

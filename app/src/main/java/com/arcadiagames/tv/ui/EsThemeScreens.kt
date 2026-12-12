@@ -1,0 +1,421 @@
+package com.arcadiagames.tv.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import com.arcadiagames.tv.data.EsElem
+import com.arcadiagames.tv.data.EsExpr
+import com.arcadiagames.tv.data.EsThemeModel
+import com.arcadiagames.tv.data.EsThemeParser
+import com.arcadiagames.tv.data.EsThemeStore
+import com.arcadiagames.tv.data.Game
+import com.arcadiagames.tv.data.Systems
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import java.io.File
+
+// ---------------------------------------------------------------- ajudantes do tema
+
+private fun EsElem.f2(key: String): Pair<Float, Float>? =
+    props[key]?.trim()?.split(Regex("[\\s,]+"))?.mapNotNull { it.toFloatOrNull() }?.takeIf { it.size >= 2 }?.let { it[0] to it[1] }
+
+private fun EsElem.f(key: String): Float? = props[key]?.trim()?.toFloatOrNull()
+
+private fun esColor(s: String?): Color? {
+    val h = s?.trim()?.removePrefix("#") ?: return null
+    return runCatching {
+        when (h.length) {
+            6 -> Color(android.graphics.Color.parseColor("#$h"))
+            8 -> { val v = h.toLong(16); Color(((v shr 24) and 0xFF).toInt(), ((v shr 16) and 0xFF).toInt(), ((v shr 8) and 0xFF).toInt(), (v and 0xFF).toInt()) }
+            else -> null
+        }
+    }.getOrNull()
+}
+
+private val fontCache = HashMap<String, FontFamily?>()
+private fun esFont(path: String?): FontFamily? {
+    if (path == null) return null
+    return fontCache.getOrPut(path) { runCatching { FontFamily(Font(File(path))) }.getOrNull() }
+}
+
+private data class EsRect(val x: Dp, val y: Dp, val w: Dp, val h: Dp, val fit: Boolean)
+
+private fun EsElem.rect(W: Dp, H: Dp, defPos: Pair<Float, Float> = 0f to 0f, defSize: Pair<Float, Float> = 0f to 0f): EsRect {
+    val pos = f2("pos") ?: ((f("x") ?: defPos.first) to (f("y") ?: defPos.second))
+    val max = f2("maxSize")
+    var size = f2("size") ?: ((f("w") ?: max?.first ?: defSize.first) to (f("h") ?: max?.second ?: defSize.second))
+    var fit = max != null && props["size"] == null
+    if (size.first == 0f && size.second > 0f) { size = (size.second * 1.7f * H.value / W.value) to size.second; fit = true }
+    if (size.second == 0f && size.first > 0f) { size = size.first to (size.first * 0.6f * W.value / H.value); fit = true }
+    val origin = f2("origin") ?: (0f to 0f)
+    val w = W * size.first; val h = H * size.second
+    return EsRect(W * pos.first - w * origin.first, H * pos.second - h * origin.second, w, h, fit)
+}
+
+private fun EsElem.visible(bind: (String) -> String): Boolean {
+    val v = props["visible"] ?: return true
+    return EsExpr.truth(bind(v))
+}
+
+private fun defaultZ(e: EsElem): Float = e.f("zIndex") ?: when {
+    e.name.contains("background", true) -> 0f
+    e.type == "image" -> 10f
+    e.type == "video" -> 30f
+    e.type == "textlist" -> 20f
+    e.type == "carousel" -> 40f
+    e.type == "text" || e.type == "datetime" -> 40f
+    else -> 35f
+}
+
+/** Textos ligados ao jogo/sistema. */
+private fun bindGameText(name: String, g: Game?, state: AppState): String? = when (name) {
+    "md_name" -> g?.title
+    "md_description" -> g?.description?.replace(Regex("\\s+"), " ")
+    "md_developer" -> g?.developer
+    "md_publisher" -> g?.developer
+    "md_genre" -> g?.genre
+    "md_players" -> g?.players
+    "md_playcount" -> g?.let { state.playCount(it.id).toString() }
+    "md_lastplayed" -> g?.let { state.lastPlayedLabel(it.id) ?: "Nunca" }
+    "md_releasedate" -> g?.year
+    "md_lbl_rating" -> "Nota:"; "md_lbl_releasedate" -> "Lançamento:"; "md_lbl_developer" -> "Desenvolvedora:"
+    "md_lbl_publisher" -> "Editora:"; "md_lbl_genre" -> "Gênero:"; "md_lbl_players" -> "Jogadores:"
+    "md_lbl_lastplayed" -> "Último jogo:"; "md_lbl_playcount" -> "Vezes jogado:"; "md_lbl_gametime" -> "Tempo:"
+    else -> null
+}
+
+/** Desenha todos os elementos de uma view do tema. [special] desenha textlist/carousel. */
+@Composable
+private fun EsCanvas(
+    elems: Collection<EsElem>,
+    state: AppState,
+    game: Game?,
+    systemLogo: File?,
+    systemName: String,
+    total: Int,
+    special: @Composable (EsElem, EsRect) -> Unit,
+) {
+    fun bind(s: String) = s.replace("{system:total}", total.toString()).replace("{system:name}", systemName)
+        .replace("{system:fullName}", systemName).replace("{game:name}", game?.title ?: "")
+        .replace(Regex("\\{[a-z]+:[A-Za-z]+}"), "")
+    BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black)) {
+        val W = maxWidth; val H = maxHeight
+        for (e in elems.sortedWith(compareBy({ defaultZ(it) }, { it.order }))) {
+            if (!e.visible(::bind)) continue
+            when (e.type) {
+                "image" -> {
+                    val file: File? = when (e.name) {
+                        "md_image", "md_thumbnail", "md_fanart", "md_boxart", "md_box", "md_titleshot" -> game?.cover
+                        "md_marquee", "md_wheel" -> game?.logo
+                        "logo" -> e.paths.firstOrNull { File(it).exists() }?.let { File(it) } ?: systemLogo
+                        else -> e.paths.firstOrNull { File(it).exists() }?.let { File(it) }
+                    }
+                    val color = esColor(e.props["color"])
+                    if (file == null) {
+                        if (color != null && color.alpha > 0f && e.name.contains("background", true)) {
+                            val r = e.rect(W, H, defSize = 1f to 1f)
+                            Box(Modifier.offset(r.x, r.y).size(r.w, r.h).background(color))
+                        }
+                        continue
+                    }
+                    val r = e.rect(W, H, defSize = if (e.name.contains("background", true)) 1f to 1f else 0.2f to 0.2f)
+                    val tint = color?.takeIf { it != Color.White && it.alpha > 0f }
+                    AsyncImage(
+                        file, null,
+                        contentScale = if (r.fit || e.name.startsWith("md_") || e.name == "logo") ContentScale.Fit else ContentScale.FillBounds,
+                        colorFilter = tint?.let { ColorFilter.tint(it, BlendMode.Modulate) },
+                        modifier = Modifier.offset(r.x, r.y).size(r.w, r.h).graphicsLayer {
+                            alpha = (e.f("opacity") ?: 1f).coerceIn(0f, 1f) * (if (color != null && color.alpha == 0f) 0f else 1f)
+                            rotationZ = e.f("rotation") ?: 0f
+                        },
+                    )
+                }
+                "video" -> {
+                    if (e.name != "md_video" && !e.name.contains("video")) continue
+                    val r = e.rect(W, H, defSize = 0.4f to 0.4f)
+                    Box(Modifier.offset(r.x, r.y).size(r.w, r.h).clip(RoundedCornerShape(2.dp))) {
+                        val v = game?.video
+                        if (v != null) VideoPreview(v, Modifier.fillMaxSize(), fill = false, sound = true)
+                        else if (game?.cover != null) AsyncImage(game.cover, null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
+                    }
+                }
+                "text", "datetime" -> {
+                    if (e.name == "logoText") continue
+                    val raw = bindGameText(e.name, game, state)
+                        ?: when (e.name) { "systemInfo" -> "$total jogos disponíveis"; else -> e.props["text"]?.let(::bind) }
+                        ?: continue
+                    if (raw.isBlank()) continue
+                    val r = e.rect(W, H, defSize = 0.3f to 0.05f)
+                    val fs = (e.f("fontSize") ?: 0.035f) * H.value
+                    val align = when (e.props["alignment"] ?: e.props["horizontalAlignment"]) { "center" -> TextAlign.Center; "right" -> TextAlign.End; else -> TextAlign.Start }
+                    val up = e.props["forceUppercase"].let { it == "true" || it == "1" }
+                    val line = e.f("lineSpacing") ?: 1.3f
+                    val multi = e.name == "md_description" || r.h.value > fs * 2.2f
+                    val bg = esColor(e.props["backgroundColor"])
+                    Box(
+                        Modifier.offset(r.x, r.y).size(r.w, r.h).then(if (bg != null && bg.alpha > 0f) Modifier.background(bg) else Modifier),
+                        contentAlignment = when (e.props["verticalAlignment"]) { "center" -> Alignment.CenterStart; "bottom" -> Alignment.BottomStart; else -> Alignment.TopStart },
+                    ) {
+                        Text(
+                            if (up) raw.uppercase() else raw, color = esColor(e.props["color"]) ?: Color.White,
+                            fontSize = fs.sp, lineHeight = (fs * line).sp, fontFamily = esFont(e.props["fontPath"]),
+                            textAlign = align, maxLines = if (multi) Int.MAX_VALUE else 1, overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
+                "textlist", "carousel" -> special(e, e.rect(W, H, defPos = 0f to 0.15f, defSize = 0.5f to 0.7f))
+                "helpsystem" -> {
+                    val pos = e.f2("pos")
+                    Box(Modifier.offset(0.dp, if (pos != null) H * pos.second - 18.dp else H - 34.dp).width(W)) {
+                        ButtonBar("A", "Abrir", "B", "Voltar", "Y", "Favorito", "Options", "Menu")
+                    }
+                }
+                else -> Unit
+            }
+        }
+    }
+}
+
+@Composable
+private fun rememberEsModel(dir: File, esSys: String, name: String): EsThemeModel? {
+    val m by produceState<EsThemeModel?>(null, dir, esSys) {
+        value = withContext(Dispatchers.IO) { runCatching { EsThemeParser.load(dir, esSys, name, name) }.getOrNull() }
+    }
+    return m
+}
+
+// ---------------------------------------------------------------- tela de consoles do tema
+
+@Composable
+fun EsSystemScreen(state: AppState) {
+    val dir = state.esThemeDir?.let { File(it) }?.takeIf { File(it, "theme.xml").exists() }
+    if (dir == null) { EsThemeStoreScreen(state); return }
+    val entries = state.menuEntries()
+    if (entries.isEmpty()) { HomeScreen(state); return }
+    var index by remember { mutableIntStateOf(state.hsMenuIndex.coerceIn(0, entries.lastIndex)) }
+    val e = entries[index]
+    val esSys = EsThemeParser.esSystem(Systems.byId(e.id), e.id)
+    val model = rememberEsModel(dir, esSys, e.name)
+    val games = remember(e.id, state.library, state.favorites) { state.gamesFor(e.id) }
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { delay(60); runCatching { focus.requestFocus() } }
+    fun set(i: Int) { index = ((i % entries.size) + entries.size) % entries.size; state.hsMenuIndex = index }
+    val view = model?.view("system")
+
+    Box(
+        Modifier.fillMaxSize().background(Color.Black).focusRequester(focus).focusable()
+            .onKeyEvent { ev ->
+                if (ev.type != KeyEventType.KeyDown) return@onKeyEvent false
+                when (ev.key) {
+                    Key.DirectionRight, Key.DirectionDown, Key.ButtonR1 -> { set(index + 1); true }
+                    Key.DirectionLeft, Key.DirectionUp, Key.ButtonL1 -> { set(index - 1); true }
+                    Key.ButtonA, Key.Enter, Key.DirectionCenter, Key.NumPadEnter -> { state.open(Screen.System(e.id)); true }
+                    Key.Menu, Key.ButtonStart -> { state.open(Screen.Settings); true }
+                    else -> false
+                }
+            },
+    ) {
+        if (view == null) { if (model != null) SystemCarouselScreen(state); return@Box }
+        EsCanvas(view.values.filter { it.name != "logo" }, state, null, state.library.systemLogos[e.id], e.name, games.size) { el, r ->
+            if (el.type != "carousel") return@EsCanvas
+            val vertical = (el.props["type"] ?: "horizontal").startsWith("vertical")
+            val count = (el.f("maxLogoCount") ?: 3f).toInt().coerceIn(1, 9)
+            val bg = esColor(el.props["color"])
+            val ls = el.f2("logoSize")?.takeIf { it.first <= 1f && it.second <= 1f } ?: (0.25f to 0.155f)
+            BoxWithConstraints(Modifier.fillMaxSize()) {
+                val W = maxWidth; val H = maxHeight
+                Box(Modifier.offset(r.x, r.y).size(r.w, r.h).then(if (bg != null && bg.alpha > 0f) Modifier.background(bg) else Modifier))
+                val lw = W * ls.first; val lh = H * ls.second
+                val scale = el.f("logoScale") ?: 1.2f
+                for (off in -(count / 2)..(count / 2)) {
+                    val en = entries[((index + off) % entries.size + entries.size) % entries.size]
+                    val logo = logoFor(dir, en, state)
+                    val sel = off == 0
+                    val cx = if (vertical) r.x + r.w / 2 else r.x + r.w / 2 + (r.w / count) * off
+                    val cy = if (vertical) r.y + r.h / 2 + (r.h / count) * off else r.y + r.h / 2
+                    Box(
+                        Modifier.offset(cx - lw / 2, cy - lh / 2).size(lw, lh)
+                            .graphicsLayer { val s = if (sel) scale else 1f; scaleX = s; scaleY = s; alpha = if (sel) 1f else 0.5f },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (logo != null) AsyncImage(logo, en.name, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
+                        else Text(en.name, color = Color.White, fontSize = (lh.value * 0.3f).sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 2)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Logo do sistema pelo tema (elemento "logo" com ${system.theme}), senão o do HyperSpin. */
+private fun logoFor(dir: File, en: AppState.MenuEntry, state: AppState): File? {
+    val esSys = EsThemeParser.esSystem(Systems.byId(en.id), en.id)
+    val m = runCatching { EsThemeParser.load(dir, esSys, en.name, en.name) }.getOrNull()
+    return m?.view("system")?.get("logo")?.paths?.firstOrNull { File(it).exists() }?.let { File(it) } ?: en.logo
+}
+
+// ---------------------------------------------------------------- lista de jogos do tema
+
+@Composable
+fun EsGamesScreen(state: AppState, systemId: String) {
+    val dir = state.esThemeDir?.let { File(it) }?.takeIf { File(it, "theme.xml").exists() }
+    if (dir == null) { ListGamesScreen(state, systemId); return }
+    val games = remember(systemId, state.library, state.favorites, state.statsVersion) { state.gamesFor(systemId) }
+    if (games.isEmpty()) { CenterMessage("Nenhum jogo aqui ainda", "Volte e escolha outro console."); return }
+    val entry = state.menuEntries().firstOrNull { it.id == systemId }
+    val esSys = EsThemeParser.esSystem(Systems.byId(systemId), systemId)
+    val model = rememberEsModel(dir, esSys, entry?.name ?: systemId)
+    var index by remember(systemId) { mutableIntStateOf((state.hsGameIndex[systemId] ?: 0).coerceIn(0, games.lastIndex)) }
+    val g = games[index.coerceIn(0, games.lastIndex)]
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(systemId) { delay(60); runCatching { focus.requestFocus() } }
+    fun set(i: Int) { index = i.coerceIn(0, games.lastIndex); state.hsGameIndex[systemId] = index }
+    val view = model?.let { if (games.any { it.video != null }) it.view("video", "detailed", "basic") else it.view("detailed", "video", "basic") }
+    val listState = rememberLazyListState(initialFirstVisibleItemIndex = (index - 4).coerceAtLeast(0))
+    LaunchedEffect(index) {
+        val first = listState.firstVisibleItemIndex; val visible = listState.layoutInfo.visibleItemsInfo.size.coerceAtLeast(5)
+        if (index < first + 1 || index > first + visible - 2) listState.scrollToItem((index - visible / 2).coerceAtLeast(0))
+    }
+
+    Box(
+        Modifier.fillMaxSize().background(Color.Black).focusRequester(focus).focusable()
+            .onKeyEvent { ev ->
+                if (ev.type != KeyEventType.KeyDown) return@onKeyEvent false
+                when (ev.key) {
+                    Key.DirectionDown -> { set(index + 1); true }
+                    Key.DirectionUp -> { set(index - 1); true }
+                    Key.DirectionRight -> { set(index + 10); true }
+                    Key.DirectionLeft -> { set(index - 10); true }
+                    Key.ButtonA, Key.Enter, Key.DirectionCenter, Key.NumPadEnter -> { state.play(g); true }
+                    else -> themeGameKeys(ev.key, state, systemId, games, index) { set(it) }
+                }
+            },
+    ) {
+        if (view == null) { if (model != null) ListGamesScreen(state, systemId); return@Box }
+        LaunchedEffect(g.id, g.cover) { if (g.cover == null) state.requestCover(g) }
+        EsCanvas(view.values, state, g, entry?.logo, entry?.name ?: "", games.size) { el, r ->
+            if (el.type != "textlist") return@EsCanvas
+            val fs = (el.f("fontSize") ?: 0.03f)
+            val line = el.f("lineSpacing") ?: 1.5f
+            val font = esFont(el.props["fontPath"])
+            val primary = esColor(el.props["primaryColor"]) ?: Color(0xFFDDDDDD)
+            val selColor = esColor(el.props["selectedColor"]) ?: Color.White
+            val selBg = esColor(el.props["selectorColor"]) ?: Color(0xFF2A6DD8)
+            val align = when (el.props["alignment"] ?: el.props["horizontalAlignment"]) { "center" -> TextAlign.Center; "right" -> TextAlign.End; else -> TextAlign.Start }
+            val margin = el.f("horizontalMargin") ?: 0.01f
+            BoxWithConstraints(Modifier.fillMaxSize()) {
+                val H = maxHeight; val W = maxWidth
+                val rowH = H * fs * line
+                LazyColumn(state = listState, modifier = Modifier.offset(r.x, r.y).size(r.w, r.h)) {
+                    itemsIndexed(games, key = { _, it -> it.id }) { i, item ->
+                        val sel = i == index
+                        Box(Modifier.fillMaxWidth().height(rowH).then(if (sel) Modifier.background(selBg) else Modifier).padding(horizontal = W * margin), contentAlignment = Alignment.CenterStart) {
+                            Text(
+                                (if (item.id in state.favorites) "★ " else "") + item.title,
+                                color = if (sel) selColor else primary, fontSize = (fs * H.value).sp, fontFamily = font,
+                                textAlign = align, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- loja de temas
+
+@Composable
+fun EsThemeStoreScreen(state: AppState) {
+    val first = remember { FocusRequester() }
+    LaunchedEffect(Unit) { delay(120); runCatching { first.requestFocus() } }
+    val dl = state.esDownload
+    Column(Modifier.fillMaxSize().background(Color(0xFF0C0C14))) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 40.dp, vertical = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Temas do Batocera", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+                Text("${EsThemeStore.ALL.size} temas · A baixa e usa · Y apaga · cada tema vem do GitHub do autor (licença do autor)", color = Color(0xFFB4B4C4), fontSize = 13.sp)
+            }
+            if (dl != null) Text("Baixando ${dl.first}: ${(dl.second * 100).toInt()}%", color = ArcadiaColors.AccentLight, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+        }
+        LazyColumn(contentPadding = PaddingValues(horizontal = 40.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            itemsIndexed(EsThemeStore.ALL) { i, t ->
+                val installed = remember(state.esVersion, t) { EsThemeStore.installedDir(t) }
+                val active = installed != null && state.esThemeDir == installed.absolutePath && state.uiTheme == UiTheme.ES
+                FocusBox(
+                    Modifier.fillMaxWidth().height(52.dp).then(if (i == 0) Modifier.focusRequester(first) else Modifier)
+                        .onKeyEvent { ev -> if (ev.type == KeyEventType.KeyDown && ev.key == Key.ButtonY && installed != null) { state.esDelete(t); true } else false },
+                    focusedScale = 1.01f, onClick = { state.esUse(t) },
+                ) { focused ->
+                    Row(
+                        Modifier.fillMaxSize().background(if (focused) Color(0xFF2A2A40) else Color(0x14FFFFFF), RoundedCornerShape(10.dp)).padding(horizontal = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(t.name, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(280.dp), maxLines = 1)
+                        Text(t.repo, color = Color(0xFF9090A4), fontSize = 12.sp, modifier = Modifier.weight(1f), maxLines = 1)
+                        Text(
+                            when {
+                                dl?.first == t.name -> "Baixando… ${(dl.second * 100).toInt()}%"
+                                active -> "✓ Em uso"
+                                installed != null -> "Baixado — A para usar"
+                                else -> "A para baixar"
+                            },
+                            color = if (active) Color(0xFFD6B46E) else Color(0xFFDCDCE6), fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}

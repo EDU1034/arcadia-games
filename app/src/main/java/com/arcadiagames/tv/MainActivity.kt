@@ -39,6 +39,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         com.arcadiagames.tv.data.CrashLog.install(this)
+        coil.Coil.setImageLoader(coil.ImageLoader.Builder(this).components { add(coil.decode.SvgDecoder.Factory()) }.crossfade(true).build())
         state = AppState(this, lifecycleScope)
         checkCrash()
         state.hasPermission = hasStorageAccess()

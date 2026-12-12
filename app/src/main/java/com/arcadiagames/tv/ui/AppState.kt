@@ -35,6 +35,7 @@ sealed interface Screen {
     data object Systems : Screen
     data class System(val id: String) : Screen
     data object Settings : Screen
+    data object EsThemes : Screen
 }
 
 data class ScrapeState(val done: Int, val total: Int, val current: String, val found: Int)
@@ -85,6 +86,41 @@ class AppState(private val context: Context, private val scope: CoroutineScope) 
 
     val hyperSpinStyle: Boolean get() = uiTheme != UiTheme.STREAMING
 
+    // ---------------- temas do Batocera
+    var esThemeDir by mutableStateOf(uiPrefs.getString("es_theme_dir", null))
+        private set
+    var esDownload by mutableStateOf<Pair<String, Float>?>(null)
+        private set
+    var esVersion by mutableStateOf(0)
+        private set
+
+    /** A: se já baixado, usa; senão baixa (para a pasta do HyperSpin no HD) e usa. */
+    fun esUse(t: com.arcadiagames.tv.data.EsThemeStore.Entry) {
+        val dir = com.arcadiagames.tv.data.EsThemeStore.installedDir(t)
+        if (dir != null) { applyEs(dir, t.name); return }
+        if (esDownload != null) return
+        esDownload = t.name to 0f
+        scope.launch {
+            val r = runCatching { com.arcadiagames.tv.data.EsThemeStore.download(t) { p -> esDownload = t.name to p } }
+            esDownload = null; esVersion++
+            r.onSuccess { applyEs(it, t.name) }
+                .onFailure { showMessage("Não foi possível baixar ${t.name}: ${it.message}") }
+        }
+    }
+
+    private fun applyEs(dir: java.io.File, name: String) {
+        com.arcadiagames.tv.data.EsThemeParser.clearCache()
+        esThemeDir = dir.absolutePath
+        uiPrefs.edit().putString("es_theme_dir", dir.absolutePath).apply()
+        changeTheme(UiTheme.ES)
+        showMessage("Tema do Batocera: $name")
+    }
+
+    fun esDelete(t: com.arcadiagames.tv.data.EsThemeStore.Entry) {
+        com.arcadiagames.tv.data.EsThemeStore.delete(t); esVersion++
+        showMessage("${t.name} apagado")
+    }
+
     /** Botão Share nos menus: passa para o próximo tema. */
     fun cycleTheme() {
         val all = UiTheme.entries
@@ -122,9 +158,15 @@ class AppState(private val context: Context, private val scope: CoroutineScope) 
 
     data class MenuEntry(val id: String, val name: String, val logo: java.io.File?)
 
+    /** Raiz do HyperSpin no HD (para salvar temas lá). */
+    private fun updateHsRoot() {
+        com.arcadiagames.tv.data.EsThemeStore.hyperSpinRoot = library.all.firstNotNullOfOrNull { it.hsMedia }?.parentFile?.parentFile
+    }
+
     /** Consoles com jogos + coleções automáticas (Favoritos, Mais jogados, Recentes). */
     fun menuEntries(): List<MenuEntry> {
         val lib = library
+        if (com.arcadiagames.tv.data.EsThemeStore.hyperSpinRoot == null) updateHsRoot()
         val cols = listOf(
             MenuEntry("col_fav", "★ Favoritos", null),
             MenuEntry("col_recent", "Jogados recentemente", null),
