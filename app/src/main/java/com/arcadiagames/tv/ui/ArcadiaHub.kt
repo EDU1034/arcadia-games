@@ -79,6 +79,9 @@ import kotlin.math.abs
  */
 
 private val Gold = Color(0xFFD6B46E)
+/** Largura da coluna da roleta e do painel da esquerda. */
+private val WheelW = 250.dp
+private val PanelW = 332.dp
 private val PanelColor = Color(0xFF08080C)
 
 data class HubItem(val key: String, val logo: File?, val label: String)
@@ -245,9 +248,9 @@ private fun HubLayout(
 
         // 2) Painel da esquerda que se funde com o tema
         Row(Modifier.fillMaxHeight()) {
-            Box(Modifier.width(372.dp).fillMaxHeight().background(PanelColor.copy(alpha = 0.97f)))
+            Box(Modifier.width(PanelW).fillMaxHeight().background(PanelColor.copy(alpha = 0.97f)))
             Box(
-                Modifier.width(120.dp).fillMaxHeight().background(
+                Modifier.width(60.dp).fillMaxHeight().background(
                     Brush.horizontalGradient(listOf(PanelColor.copy(alpha = 0.97f), Color.Transparent)),
                 ),
             )
@@ -261,15 +264,15 @@ private fun HubLayout(
         // 4) Coluna escura da roleta
         Row(Modifier.align(Alignment.CenterEnd).fillMaxHeight()) {
             Box(Modifier.width(120.dp).fillMaxHeight().background(Brush.horizontalGradient(listOf(Color.Transparent, Color(0xAA040408)))))
-            Box(Modifier.width(300.dp).fillMaxHeight().background(Color(0xAA040408)))
+            Box(Modifier.width(WheelW).fillMaxHeight().background(Color(0xAA040408)))
         }
 
         // 4b) Vídeo do jogo com som, numa moldura própria entre o painel e a roleta (não fica embaixo da roleta)
         val rowsH = 150.dp
-        val vx = 386.dp
-        val vTop = 30.dp
-        val vMaxW = maxWidth - 300.dp - vx - 20.dp
-        val vMaxH = maxHeight - rowsH - vTop - 14.dp
+        val vx = PanelW + 8.dp
+        val vTop = 22.dp
+        val vMaxW = maxWidth - WheelW - vx - 10.dp
+        val vMaxH = maxHeight - rowsH - vTop - 10.dp
         val vw = minOf(vMaxW, vMaxH * (4f / 3f))
         val vh = vw * 0.75f
         if (vw > 120.dp && (shown.video != null || shown.cover != null)) {
@@ -291,7 +294,7 @@ private fun HubLayout(
         }
 
         // 5) Painel de informações (altura fixa acima das fileiras: nada fica por cima de nada)
-        Column(Modifier.padding(start = 36.dp, top = 22.dp).width(316.dp).height(maxHeight - rowsH - 30.dp)) {
+        Column(Modifier.padding(start = 30.dp, top = 22.dp).width(PanelW - 44.dp).height(maxHeight - rowsH - 30.dp)) {
             ArcadiaLogo(height = 34.dp)
             Spacer(Modifier.height(10.dp))
             if (systemLogo != null) {
@@ -327,7 +330,7 @@ private fun HubLayout(
 
         // 6) Fileiras estilo streaming
         Column(
-            Modifier.align(Alignment.BottomStart).padding(bottom = 12.dp).width(maxWidth - 300.dp)
+            Modifier.align(Alignment.BottomStart).padding(bottom = 12.dp).width(maxWidth - WheelW)
                 .onPreviewKeyEvent { e ->
                     if (e.type == KeyEventType.KeyDown && (e.key == Key.Back || e.key == Key.ButtonB)) {
                         onRowsLeft(); runCatching { wheelFocus.requestFocus() }; true
@@ -353,7 +356,7 @@ private fun HubLayout(
         Box(
             Modifier
                 .align(Alignment.CenterEnd)
-                .width(300.dp)
+                .width(WheelW)
                 .fillMaxHeight()
                 .focusRequester(wheelFocus)
                 .onFocusChanged { wheelFocused = it.isFocused || it.hasFocus; if (it.isFocused) onRowsLeft() }
@@ -441,19 +444,19 @@ private fun HubWheel(items: List<HubItem>, index: Int, accent: Color, counter: S
     val n = items.size
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val cy = maxHeight * 0.42f
-        val capsuleW = 272.dp
-        val capsuleH = 112.dp
+        val capsuleW = 228.dp
+        val capsuleH = 96.dp
         // Itens vizinhos (desenhados primeiro, por trás da cápsula)
         for (off in -5..5) {
             if (off == 0 || n == 0) continue
             val o = off + spin.value
             if (abs(o) > 4.8f) continue
             val item = items[((index + off) % n + n) % n]
-            val extra = if (o > 0) 52.dp else (-26).dp
-            val y = cy + 72.dp * o + extra
-            val w = 150.dp
-            val h = 48.dp
-            val x = (300.dp - w) / 2 + (o * o * 5f).dp
+            val extra = if (o > 0) 44.dp else (-22).dp
+            val y = cy + 62.dp * o + extra
+            val w = 128.dp
+            val h = 42.dp
+            val x = (WheelW - w) / 2 + (o * o * 4f).dp
             Box(
                 Modifier.offset(x = x, y = y - h / 2).size(w, h)
                     .graphicsLayer { alpha = (0.8f - abs(o) * 0.16f).coerceAtLeast(0.18f) },
@@ -464,7 +467,7 @@ private fun HubWheel(items: List<HubItem>, index: Int, accent: Color, counter: S
         if (n > 0) {
             val item = items[index]
             Box(
-                Modifier.offset(x = 300.dp - 26.dp - capsuleW, y = cy - capsuleH / 2).size(capsuleW, capsuleH)
+                Modifier.offset(x = WheelW - 14.dp - capsuleW, y = cy - capsuleH / 2).size(capsuleW, capsuleH)
                     .graphicsLayer { translationY = spin.value * 18f }
                     .shadow(28.dp, RoundedCornerShape(22.dp), ambientColor = accent, spotColor = accent)
                     .background(Color(0xD90A0A10), RoundedCornerShape(22.dp))
@@ -474,7 +477,7 @@ private fun HubWheel(items: List<HubItem>, index: Int, accent: Color, counter: S
             ) { WheelLabel(item, small = false) }
             // contador e letra
             Row(
-                Modifier.offset(x = 300.dp - 26.dp - capsuleW, y = cy + capsuleH / 2 + 10.dp).width(capsuleW),
+                Modifier.offset(x = WheelW - 14.dp - capsuleW, y = cy + capsuleH / 2 + 10.dp).width(capsuleW),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
@@ -493,9 +496,9 @@ private fun HubWheel(items: List<HubItem>, index: Int, accent: Color, counter: S
         if (n > 1) {
             val trackTop = 60.dp
             val trackH = maxHeight - 260.dp
-            Box(Modifier.offset(x = 290.dp, y = trackTop).width(3.dp).height(trackH).background(Color(0x33FFFFFF), RoundedCornerShape(2.dp)))
+            Box(Modifier.offset(x = WheelW - 7.dp, y = trackTop).width(3.dp).height(trackH).background(Color(0x33FFFFFF), RoundedCornerShape(2.dp)))
             Box(
-                Modifier.offset(x = 289.dp, y = trackTop + (trackH - 32.dp) * (index.toFloat() / (n - 1)))
+                Modifier.offset(x = WheelW - 8.dp, y = trackTop + (trackH - 32.dp) * (index.toFloat() / (n - 1)))
                     .width(5.dp).height(32.dp).background(Gold, RoundedCornerShape(3.dp)),
             )
         }
