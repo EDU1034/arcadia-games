@@ -6,16 +6,18 @@ import com.swordfish.libretrodroid.ShaderConfig
 
 /** Filtro de imagem. */
 enum class VideoFilter(val label: String, val hint: String) {
-    SHARP_HD("Nítido HD", "Melhor resolução: suaviza o serrilhado e mantém os pixels definidos"),
+    SHARP("Nítido HD", "Imagem limpa e definida em Full HD"),
+    SHARP_HD("Nítido HD+ (alisado)", "Suaviza o serrilhado das bordas (mais pesado)"),
     PIXELS("Pixels originais", "Imagem crua, pixel por pixel"),
     SMOOTH("Suave", "Bordas mais macias"),
     CRT("TV antiga (CRT)", "Linhas de varredura de fliperama"),
     LCD("Portátil (LCD)", "Grade de tela de portátil");
 
     fun shader(): ShaderConfig = when (this) {
+        SHARP -> ShaderConfig.Sharp
         SHARP_HD -> ShaderConfig.CUT3()
         PIXELS -> ShaderConfig.Default
-        SMOOTH -> ShaderConfig.Sharp
+        SMOOTH -> ShaderConfig.Default
         CRT -> ShaderConfig.CRT
         LCD -> ShaderConfig.LCD
     }
@@ -46,9 +48,34 @@ enum class PadAction(val keyCode: Int, val label: String, val role: String) {
 object GameSettings {
     private fun prefs(c: Context) = c.getSharedPreferences("game_settings", 0)
 
+    /**
+     * Proteção: marca o filtro antes de abrir o jogo e desmarca quando aparece a primeira imagem.
+     * Se o app fechou no meio (filtro não funciona no aparelho), na próxima vez volta para o filtro simples.
+     */
+    fun beginLaunch(c: Context, systemId: String): VideoFilter {
+        val p = prefs(c)
+        val crashed = p.getString("launching", null)
+        if (crashed != null) {
+            p.edit().putString("filter_$crashed", VideoFilter.PIXELS.name).putString("filter", VideoFilter.SHARP.name)
+                .putBoolean("crash_fallback", true).apply()
+        }
+        val f = filter(c, systemId)
+        p.edit().putString("launching", systemId).commit()
+        return f
+    }
+
+    fun launchOk(c: Context) = prefs(c).edit().remove("launching").apply()
+
+    /** Depois de um fechamento inesperado, abre o jogo do começo uma vez (sem o save que pode estar ruim). */
+    fun consumeCrashFallback(c: Context): Boolean {
+        val p = prefs(c); val v = p.getBoolean("crash_fallback", false)
+        if (v) p.edit().remove("crash_fallback").apply()
+        return v
+    }
+
     fun filter(c: Context, systemId: String): VideoFilter =
         runCatching { VideoFilter.valueOf(prefs(c).getString("filter_$systemId", null) ?: prefs(c).getString("filter", null)!!) }
-            .getOrDefault(VideoFilter.SHARP_HD)
+            .getOrDefault(VideoFilter.SHARP)
 
     fun setFilter(c: Context, systemId: String, f: VideoFilter) =
         prefs(c).edit().putString("filter_$systemId", f.name).putString("filter", f.name).apply()

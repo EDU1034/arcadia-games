@@ -47,6 +47,7 @@ class GameActivity : ComponentActivity() {
     private var loadingLabel: TextView? = null
     private var systemId: String = ""
     private var controlMap: Map<Int, Int> = emptyMap()
+    private var crashFallback = false
     @Volatile private var gameStarted = false
 
     private val menuLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -87,7 +88,8 @@ class GameActivity : ComponentActivity() {
             savesDirectory = saves.dir.absolutePath
             variables = DeviceProfile.variables(system).map { Variable(it.key, it.value) }.toTypedArray()
             saveRAMState = saves.readSram()
-            shader = GameSettings.filter(this@GameActivity, system.id).shader()
+            shader = GameSettings.beginLaunch(this@GameActivity, system.id).shader()
+                .also { crashFallback = GameSettings.consumeCrashFallback(this@GameActivity) }
             preferLowLatencyAudio = true
             rumbleEventsEnabled = true
         }
@@ -119,7 +121,8 @@ class GameActivity : ComponentActivity() {
         lifecycleScope.launch {
             view.getGLRetroEvents().first { it is GLRetroView.GLRetroEvents.FrameRendered }
             gameStarted = true
-            val fresh = intent.getBooleanExtra(EXTRA_FRESH, false)
+            GameSettings.launchOk(this@GameActivity)
+            val fresh = intent.getBooleanExtra(EXTRA_FRESH, false) || crashFallback
             val state = if (fresh) null else withContext(Dispatchers.IO) { saves.readState() }
             if (state != null) {
                 withContext(Dispatchers.IO) { runCatching { view.unserializeState(state) } }
@@ -138,7 +141,12 @@ class GameActivity : ComponentActivity() {
             else -> "Ocorreu um erro no emulador."
         }
         Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
-        if (code != GLRetroView.ERROR_SERIALIZATION) finish()
+        if (code != GLRetroView.ERROR_SERIALIZATION) {
+            // Erro de imagem: volta para o filtro simples na próxima vez.
+            if (code == GLRetroView.ERROR_GL_NOT_COMPATIBLE) GameSettings.setFilter(this, systemId, VideoFilter.PIXELS)
+            GameSettings.launchOk(this)
+            finish()
+        }
     }
 
     private fun openMenu() {
