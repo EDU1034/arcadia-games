@@ -202,10 +202,14 @@ class GameActivity : ComponentActivity() {
      * Original: quadro do tamanho da tela, jogo na proporção certa.
      */
     private var startedFull = false
+    private var startedHq = 1
+    private var startedFilter: VideoFilter? = null
 
     /** Define o tamanho do quadro ANTES de o emulador começar (trocar com o jogo rodando derruba o emulador). */
     private fun setupSurfaceSize(view: GLRetroView) {
         startedFull = GameSettings.size(this, systemId) == ScreenSize.FULL
+        startedHq = GameSettings.hqLevel(this).coerceIn(1, 2)
+        startedFilter = GameSettings.filter(this, systemId)
         if (!startedFull) return
         // Tela cheia (wide) sempre usa o quadro 4:3 esticado; a qualidade só escolhe 1x ou 2x.
         val level = GameSettings.hqLevel(this).coerceIn(1, 2)
@@ -220,10 +224,30 @@ class GameActivity : ComponentActivity() {
     /** Mudança de tamanho feita no menu vale a partir da próxima vez que o jogo abrir. */
     private fun applyScreenSize() {
         val full = GameSettings.size(this, systemId) == ScreenSize.FULL
-        if (full != startedFull) {
-            Toast.makeText(this, "O novo tamanho de tela vale quando o jogo abrir de novo.", Toast.LENGTH_LONG).show()
-            startedFull = full
+        val hq = GameSettings.hqLevel(this).coerceIn(1, 2)
+        val filter = GameSettings.filter(this, systemId)
+        if (full != startedFull || hq != startedHq || filter != startedFilter) restartWithNewVideo()
+    }
+
+    /** Imagem mudou no menu: salva onde está e reabre o jogo na hora, já com a imagem nova. */
+    private fun restartWithNewVideo() {
+        val orig = launchPath ?: return; val gp = launchGamePath ?: return
+        val view = retroView ?: return
+        Toast.makeText(this, "Aplicando a nova imagem…", Toast.LENGTH_SHORT).show()
+        lifecycleScope.launch {
+            withContext(Dispatchers.IO) { runCatching { saves.writeState(view.serializeState()) } }
+            GameSettings.launchOk(this@GameActivity)
+            com.arcadiagames.tv.data.CrashLog.gameOk(this@GameActivity)
+            reopen(gp, orig)
         }
+    }
+
+    /** Fecha este jogo e abre de novo (o emulador só pode existir uma vez: espera o antigo fechar). */
+    private fun reopen(gamePath: String, originalPath: String) {
+        val app = applicationContext; val sys = systemId; val title = intent.getStringExtra(EXTRA_TITLE).orEmpty()
+        finish()
+        overridePendingTransition(0, 0)
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ start(app, sys, gamePath, originalPath, title) }, 900)
     }
 
     /** Volta o jogo alguns segundos usando os estados guardados. */
@@ -346,8 +370,8 @@ class GameActivity : ComponentActivity() {
             if (!ok) { Toast.makeText(this@GameActivity, "Não foi possível baixar o ${GameSettings.coreLabel(next)}", Toast.LENGTH_LONG).show(); return@launch }
             GameSettings.setCoreFor(this@GameActivity, orig, next)
             GameSettings.launchOk(this@GameActivity)
-            start(this@GameActivity, systemId, gp, orig, intent.getStringExtra(EXTRA_TITLE).orEmpty())
-            finish()
+            com.arcadiagames.tv.data.CrashLog.gameOk(this@GameActivity)
+            reopen(gp, orig)
         }
     }
 
@@ -450,6 +474,7 @@ class GameActivity : ComponentActivity() {
             val sys = Systems.byId(systemId)
             context.startActivity(
                 Intent(context, GameActivity::class.java)
+                    .apply { if (context !is android.app.Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
                     .putExtra(EXTRA_CORE, sys?.core)
                     .putExtra(EXTRA_BUILDBOT, sys?.buildbot == true)
                     .putExtra(EXTRA_FRESH, fresh)
