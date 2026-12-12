@@ -62,6 +62,7 @@ fun ControlsScreen(state: AppState) {
     var waiting by remember { mutableStateOf<PadAction?>(null) }
     var refresh by remember { mutableIntStateOf(0) }
     var notice by remember { mutableStateOf<String?>(null) }
+    var lastKey by remember { mutableStateOf("Aperte qualquer botão para ver o que o controle manda") }
     val first = remember { FocusRequester() }
     LaunchedEffect(Unit) { delay(150); runCatching { first.requestFocus() } }
     // Espera o botão por até 8 segundos
@@ -70,6 +71,12 @@ fun ControlsScreen(state: AppState) {
     Column(
         Modifier.fillMaxSize().background(Color(0xFF0C0C14))
             .onPreviewKeyEvent { e ->
+                if (e.type == KeyEventType.KeyDown) {
+                    val k = e.nativeKeyEvent; val d = k.device
+                    lastKey = "Último botão: ${KeyEvent.keyCodeToString(k.keyCode).removePrefix("KEYCODE_")} (${k.keyCode}) · " +
+                        "aparelho: ${d?.name ?: "?"} · fabricante 0x${Integer.toHexString(d?.vendorId ?: 0)} · controle nº ${d?.controllerNumber ?: 0} · " +
+                        "visto como ${Pad.of(d).label}"
+                }
                 val w = waiting ?: return@onPreviewKeyEvent false
                 // Capturando: o próximo botão apertado (de qualquer controle) vira o botão da ação
                 if (e.type == KeyEventType.KeyDown) {
@@ -121,6 +128,7 @@ fun ControlsScreen(state: AppState) {
                 )
                 Text("Dica: no fliperama, Ficha = colocar crédito e Options/Start = começar. \"Inserir 20 fichas\" coloca 20 de uma vez.",
                     color = Color(0xFF9090A4), fontSize = 13.sp)
+                Text(lastKey, color = Color(0xFF7FD3FF), fontSize = 13.sp)
             }
             LazyColumn(Modifier.width(470.dp).fillMaxHeight(), contentPadding = PaddingValues(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 itemsIndexed(PadAction.entries.toList()) { i, a ->

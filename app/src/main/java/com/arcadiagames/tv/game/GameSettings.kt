@@ -162,7 +162,7 @@ object GameSettings {
         val m = HashMap<Int, PadAction>()
         PadAction.entries.forEach { a -> physicalFor(c, pad, a).takeIf { it != 0 }?.let { m[it] = a } }
         // No Shield o Options do PS4 pode chegar como "Menu": vira o Start, se ninguém usa esse botão.
-        if (pad == Pad.PS4 && KeyEvent.KEYCODE_MENU !in m) m[KeyEvent.KEYCODE_MENU] = PadAction.OPTIONS
+        if (KeyEvent.KEYCODE_MENU !in m) m[KeyEvent.KEYCODE_MENU] = PadAction.OPTIONS
         return m
     }
 

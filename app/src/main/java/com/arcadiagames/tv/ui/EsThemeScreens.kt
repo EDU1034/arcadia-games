@@ -337,9 +337,11 @@ private fun rememberEsModel(dir: File, esSys: String, name: String): EsThemeMode
 
 @Composable
 private fun EsLoadingBox(text: String) {
+    var secs by remember { mutableIntStateOf(0) }
+    LaunchedEffect(Unit) { while (true) { delay(1000); secs++ } }
     Box(Modifier.fillMaxSize().background(Color(0xFF0C0C14)), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(text, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Text("$text ${if (secs > 0) "(${secs}s)" else ""}", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
             Text("Temas grandes demoram um pouco só na primeira vez.", color = Color(0xFF9090A4), fontSize = 13.sp)
         }
     }
@@ -389,7 +391,11 @@ fun EsSystemScreen(state: AppState) {
         if (view == null) {
             when (load) {
                 EsLoad.Loading -> EsLoadingBox("Carregando o tema…")
-                is EsLoad.Failed -> { LaunchedEffect(Unit) { state.showMessage("O tema não abriu (${load.why}). Mostrando o tema Arcadia.") }; SystemCarouselScreen(state) }
+                is EsLoad.Failed -> Box(Modifier.fillMaxSize()) {
+                    SystemCarouselScreen(state)
+                    Text("O tema não abriu: ${load.why}", color = Color(0xFFFFB86B), fontSize = 14.sp,
+                        modifier = Modifier.align(Alignment.TopCenter).padding(top = 8.dp).background(Color(0xCC000000)).padding(8.dp))
+                }
                 is EsLoad.Ok -> SystemCarouselScreen(state)   // o tema não tem tela de consoles
             }
             return@Box

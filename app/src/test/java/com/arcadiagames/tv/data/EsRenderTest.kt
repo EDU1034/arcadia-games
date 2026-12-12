@@ -60,6 +60,7 @@ class EsRenderTest {
         }
         compose.mainClock.autoAdvance = false
         compose.setContent {
+          Box(Modifier.fillMaxSize().background(Color(0xFF101010))) {
             val c = current
             if (c != null) {
                 val (zip, model, kind) = c
@@ -82,6 +83,7 @@ class EsRenderTest {
                     }
                 }
             }
+          }
         }
         for (zip in zips) {
             for (sys in listOf("snes", "mame")) {
