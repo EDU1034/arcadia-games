@@ -407,7 +407,14 @@ class GameActivity : ComponentActivity() {
     private val DPAD_KEYS = setOf(KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT)
 
     /** Tecla do Android -> tecla que o emulador entende (a mesma conversão que ele faz sozinho). */
-    private fun retroKey(code: Int): Int = com.swordfish.libretrodroid.gamepad.GamepadsManager.getGamepadKeyEvent(code)
+    private fun retroKey(code: Int): Int = when (code) {
+        // o emulador troca A<->B e X<->Y (o desenho do controle do Android é o contrário do RetroPad)
+        KeyEvent.KEYCODE_BUTTON_A -> KeyEvent.KEYCODE_BUTTON_B
+        KeyEvent.KEYCODE_BUTTON_B -> KeyEvent.KEYCODE_BUTTON_A
+        KeyEvent.KEYCODE_BUTTON_X -> KeyEvent.KEYCODE_BUTTON_Y
+        KeyEvent.KEYCODE_BUTTON_Y -> KeyEvent.KEYCODE_BUTTON_X
+        else -> code
+    }
 
     /** deviceId -> jogador (0 = jogador 1), na ordem em que cada controle foi usado. */
     private val ports = HashMap<Int, Int>()
