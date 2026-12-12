@@ -46,7 +46,7 @@ class GameActivity : ComponentActivity() {
     private var startDown = false
     private var loadingLabel: TextView? = null
     private var systemId: String = ""
-    private var padMaps: Map<Pad, Map<Int, PadAction>> = emptyMap()
+    private var controlMap: Map<Int, Int> = emptyMap()
     private var crashFallback = false
     private var speed = 1
     /** Últimos estados do jogo (1 por segundo) para "voltar no tempo". */
@@ -91,7 +91,7 @@ class GameActivity : ComponentActivity() {
 
         saves = SaveStore(system, File(originalPath))
         systemId = system.id
-        padMaps = Pad.entries.associateWith { GameSettings.padMap(this, it) }
+        controlMap = GameSettings.controlMap(this)
         val coreFile = CoreManager(this).coreFile(system)
         currentCore = system.core
         com.arcadiagames.tv.data.CrashLog.markGame(
@@ -202,17 +202,13 @@ class GameActivity : ComponentActivity() {
      * Original: quadro do tamanho da tela, jogo na proporção certa.
      */
     private var startedFull = false
-    private var startedHq = 1
-    private var startedFilter: VideoFilter? = null
 
     /** Define o tamanho do quadro ANTES de o emulador começar (trocar com o jogo rodando derruba o emulador). */
     private fun setupSurfaceSize(view: GLRetroView) {
         startedFull = GameSettings.size(this, systemId) == ScreenSize.FULL
-        startedHq = GameSettings.hqLevel(this).coerceIn(1, 2)
-        startedFilter = GameSettings.filter(this, systemId)
         if (!startedFull) return
-        // Tela cheia (wide) sempre usa o quadro 4:3 esticado; a qualidade só escolhe 1x ou 2x.
-        val level = GameSettings.hqLevel(this).coerceIn(1, 2)
+        val level = GameSettings.hqLevel(this)
+        if (level <= 0) return
         runCatching {
             val m = resources.displayMetrics
             val h = minOf(m.widthPixels, m.heightPixels)
@@ -224,30 +220,10 @@ class GameActivity : ComponentActivity() {
     /** Mudança de tamanho feita no menu vale a partir da próxima vez que o jogo abrir. */
     private fun applyScreenSize() {
         val full = GameSettings.size(this, systemId) == ScreenSize.FULL
-        val hq = GameSettings.hqLevel(this).coerceIn(1, 2)
-        val filter = GameSettings.filter(this, systemId)
-        if (full != startedFull || hq != startedHq || filter != startedFilter) restartWithNewVideo()
-    }
-
-    /** Imagem mudou no menu: salva onde está e reabre o jogo na hora, já com a imagem nova. */
-    private fun restartWithNewVideo() {
-        val orig = launchPath ?: return; val gp = launchGamePath ?: return
-        val view = retroView ?: return
-        Toast.makeText(this, "Aplicando a nova imagem…", Toast.LENGTH_SHORT).show()
-        lifecycleScope.launch {
-            withContext(Dispatchers.IO) { runCatching { saves.writeState(view.serializeState()) } }
-            GameSettings.launchOk(this@GameActivity)
-            com.arcadiagames.tv.data.CrashLog.gameOk(this@GameActivity)
-            reopen(gp, orig)
+        if (full != startedFull) {
+            Toast.makeText(this, "O novo tamanho de tela vale quando o jogo abrir de novo.", Toast.LENGTH_LONG).show()
+            startedFull = full
         }
-    }
-
-    /** Fecha este jogo e abre de novo (o emulador só pode existir uma vez: espera o antigo fechar). */
-    private fun reopen(gamePath: String, originalPath: String) {
-        val app = applicationContext; val sys = systemId; val title = intent.getStringExtra(EXTRA_TITLE).orEmpty()
-        finish()
-        overridePendingTransition(0, 0)
-        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ start(app, sys, gamePath, originalPath, title) }, 900)
     }
 
     /** Volta o jogo alguns segundos usando os estados guardados. */
@@ -267,7 +243,7 @@ class GameActivity : ComponentActivity() {
     private fun applySettings() {
         retroView?.shader = GameSettings.filter(this, systemId).shader()
         applyScreenSize()
-        padMaps = Pad.entries.associateWith { GameSettings.padMap(this, it) }
+        controlMap = GameSettings.controlMap(this)
     }
 
     /** As ações do menu rodam depois que o jogo volta a rodar (o emulador precisa estar ativo). */
@@ -292,12 +268,19 @@ class GameActivity : ComponentActivity() {
                 GameMenuActivity.ACTION_REWIND -> rewindSeconds(10)
                 GameMenuActivity.ACTION_CORE -> switchCore()
                 GameMenuActivity.ACTION_APPLY -> applySettings()
-                GameMenuActivity.ACTION_COIN -> { applySettings(); insertCoins(view) }
-                GameMenuActivity.ACTION_QUIT -> {
-                    GameSettings.launchOk(this@GameActivity)
-                    com.arcadiagames.tv.data.CrashLog.gameOk(this@GameActivity)
-                    finish()
+                GameMenuActivity.ACTION_COIN -> {
+                    applySettings()
+                    // 20 fichas de uma vez. Ficha = Select do RetroPad (no MAME/Neo Geo é o botão de crédito).
+                    Toast.makeText(this@GameActivity, "Colocando 20 fichas…", Toast.LENGTH_SHORT).show()
+                    repeat(COINS_PER_INSERT) {
+                        view.sendKeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BUTTON_SELECT, 0)
+                        delay(110)
+                        view.sendKeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BUTTON_SELECT, 0)
+                        delay(110)
+                    }
+                    Toast.makeText(this@GameActivity, "20 fichas inseridas. Aperte Options (Start) para começar.", Toast.LENGTH_LONG).show()
                 }
+                GameMenuActivity.ACTION_QUIT -> finish()
                 else -> when {
                     action.startsWith("speed:") -> {
                         speed = action.removePrefix("speed:").toIntOrNull() ?: 1
@@ -337,30 +320,6 @@ class GameActivity : ComponentActivity() {
     }
 
     private val shortPressDown = HashMap<Int, Long>()
-
-    /** Se o botão veio de um aparelho que não é controle de jogo, refaz o evento como se viesse do controle conectado. */
-    private fun asGamepad(e: KeyEvent): KeyEvent {
-        if ((e.device?.controllerNumber ?: 0) > 0) return e
-        val pad = android.view.InputDevice.getDeviceIds().firstOrNull { (android.view.InputDevice.getDevice(it)?.controllerNumber ?: 0) > 0 } ?: return e
-        return KeyEvent(e.downTime, e.eventTime, e.action, e.keyCode, e.repeatCount, e.metaState, pad, e.scanCode, e.flags,
-            android.view.InputDevice.SOURCE_GAMEPAD)
-    }
-    private var coining = false
-
-    /** 20 fichas de uma vez. Ficha = Select do RetroPad (no MAME/Neo Geo é o botão de crédito). */
-    private suspend fun insertCoins(view: GLRetroView) {
-        if (coining) return
-        coining = true
-        Toast.makeText(this, "Colocando 20 fichas…", Toast.LENGTH_SHORT).show()
-        repeat(COINS_PER_INSERT) {
-            view.sendKeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BUTTON_SELECT, 0)
-            delay(110)
-            view.sendKeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BUTTON_SELECT, 0)
-            delay(110)
-        }
-        coining = false
-        Toast.makeText(this, "20 fichas inseridas. Aperte Start para começar.", Toast.LENGTH_LONG).show()
-    }
     private var launchPath: String? = null
     private var launchGamePath: String? = null
     private var currentCore: String = ""
@@ -378,21 +337,16 @@ class GameActivity : ComponentActivity() {
             if (!ok) { Toast.makeText(this@GameActivity, "Não foi possível baixar o ${GameSettings.coreLabel(next)}", Toast.LENGTH_LONG).show(); return@launch }
             GameSettings.setCoreFor(this@GameActivity, orig, next)
             GameSettings.launchOk(this@GameActivity)
-            com.arcadiagames.tv.data.CrashLog.gameOk(this@GameActivity)
-            reopen(gp, orig)
+            start(this@GameActivity, systemId, gp, orig, intent.getStringExtra(EXTRA_TITLE).orEmpty())
+            finish()
         }
     }
 
     override fun dispatchKeyEvent(original: KeyEvent): Boolean {
-        // Cada controle (PS4 ou Shield) tem a sua configuração; os dois funcionam juntos (jogador 1 e 2).
-        val pad = Pad.of(original.device)
-        val action = padMaps[pad]?.get(original.keyCode)
-        if (action == PadAction.MENU) { if (original.action == KeyEvent.ACTION_UP) openMenu(); return true }
-        if (action == PadAction.COIN20) {
-            if (original.action == KeyEvent.ACTION_DOWN && original.repeatCount == 0) retroView?.let { v -> lifecycleScope.launch { insertCoins(v) } }
-            return true
-        }
-        val mapped = action?.keyCode?.takeIf { it > 0 && it != original.keyCode }
+        // Botões trocados no menu de controle (o resto segue o padrão do PS4).
+        // No Shield o Options do PS4 pode chegar como "Menu": vira o Start do jogo.
+        val mapped = controlMap[original.keyCode]
+            ?: if (original.keyCode == KeyEvent.KEYCODE_MENU) KeyEvent.KEYCODE_BUTTON_START else null
         val event = if (mapped != null) KeyEvent(
             original.downTime, original.eventTime, original.action, mapped, original.repeatCount,
             original.metaState, original.deviceId, original.scanCode, original.flags, original.source,
@@ -409,7 +363,7 @@ class GameActivity : ComponentActivity() {
 
         when (code) {
             // Menu de pausa: botão PS ou Voltar (ou Share + Options juntos).
-            KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_BUTTON_MODE -> if (action == null) {
+            KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_BUTTON_MODE -> {
                 if (event.action == KeyEvent.ACTION_UP) openMenu()
                 return true
             }
@@ -424,47 +378,29 @@ class GameActivity : ComponentActivity() {
         }
 
         val view = retroView ?: return super.dispatchKeyEvent(event)
-        // Start/Select: o emulador só aceita botão vindo de um "controle de jogo". No Shield o Options do PS4
-        // pode chegar por outro aparelho (não conta como controle) — aí trocamos pelo controle conectado,
-        // pelo caminho normal do emulador (o mesmo dos outros botões). E segura o toque 150 ms (jogo de console
-        // lê o botão quadro a quadro).
+        // Start/Select: o Shield às vezes manda "apertou e soltou" no mesmo instante (o Options chega como Menu).
+        // O jogo de console lê o botão quadro a quadro e não vê um toque tão curto: segura pelo menos 150 ms.
         if (code == KeyEvent.KEYCODE_BUTTON_START || code == KeyEvent.KEYCODE_BUTTON_SELECT) {
-            val ev = asGamepad(event)
             if (down) {
                 if (event.repeatCount == 0) shortPressDown[code] = android.os.SystemClock.uptimeMillis()
-                view.onKeyDown(code, ev)
             } else {
                 val held = android.os.SystemClock.uptimeMillis() - (shortPressDown[code] ?: 0L)
-                val wait = (150 - held).coerceAtLeast(0)
-                if (wait == 0L) view.onKeyUp(code, ev) else window.decorView.postDelayed({ retroView?.onKeyUp(code, ev) }, wait)
+                if (held < 150) {
+                    window.decorView.postDelayed({ retroView?.onKeyUp(code, event) }, 150 - held)
+                    return true
+                }
             }
-            return true
         }
-        // Todos os botões passam como vindos de um controle de jogo reconhecido (senão o emulador ignora).
-        val ev = asGamepad(event)
         val handled = when (event.action) {
-            KeyEvent.ACTION_DOWN -> view.onKeyDown(code, ev)
-            KeyEvent.ACTION_UP -> view.onKeyUp(code, ev)
+            KeyEvent.ACTION_DOWN -> view.onKeyDown(code, event)
+            KeyEvent.ACTION_UP -> view.onKeyUp(code, event)
             else -> false
         }
         return handled || super.dispatchKeyEvent(event)
     }
 
-    /** Jogador (0 = jogador 1) do aparelho; se o Android não deu número de controle, usa o jogador 1. */
-    private fun portOf(device: android.view.InputDevice?): Int = ((device?.controllerNumber ?: 0) - 1).coerceIn(0, 3)
-
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
-        val view = retroView ?: return true
-        // Direcional (HAT) e analógicos mandados direto, no jogador certo — funciona mesmo quando o Android
-        // não marca o controle com número (aí o emulador sozinho ignorava tudo).
-        if (event.isFromSource(android.view.InputDevice.SOURCE_JOYSTICK) && event.action == MotionEvent.ACTION_MOVE) {
-            val port = portOf(event.device)
-            view.sendMotionEvent(GLRetroView.MOTION_SOURCE_DPAD, event.getAxisValue(MotionEvent.AXIS_HAT_X), event.getAxisValue(MotionEvent.AXIS_HAT_Y), port)
-            view.sendMotionEvent(GLRetroView.MOTION_SOURCE_ANALOG_LEFT, event.getAxisValue(MotionEvent.AXIS_X), event.getAxisValue(MotionEvent.AXIS_Y), port)
-            view.sendMotionEvent(GLRetroView.MOTION_SOURCE_ANALOG_RIGHT, event.getAxisValue(MotionEvent.AXIS_Z), event.getAxisValue(MotionEvent.AXIS_RZ), port)
-            return true
-        }
-        view.onGenericMotionEvent(event)
+        retroView?.onGenericMotionEvent(event)
         return true
     }
 
@@ -495,7 +431,6 @@ class GameActivity : ComponentActivity() {
             val sys = Systems.byId(systemId)
             context.startActivity(
                 Intent(context, GameActivity::class.java)
-                    .apply { if (context !is android.app.Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
                     .putExtra(EXTRA_CORE, sys?.core)
                     .putExtra(EXTRA_BUILDBOT, sys?.buildbot == true)
                     .putExtra(EXTRA_FRESH, fresh)

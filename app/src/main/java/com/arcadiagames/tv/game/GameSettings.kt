@@ -158,6 +158,13 @@ object GameSettings {
     }
     fun physicalFor(c: Context, a: PadAction): Int = physicalFor(c, Pad.PS4, a)
 
+    /** Botões trocados (físico -> botão do jogo), como na versão que funcionava; só botões do jogo, nunca o direcional. */
+    fun controlMap(c: Context): Map<Int, Int> =
+        PadAction.entries.filter { it.isGameButton }.mapNotNull { a ->
+            val physical = physicalFor(c, Pad.PS4, a)
+            if (physical > 0 && physical != a.keyCode && canAssign(physical)) physical to a.keyCode else null
+        }.toMap()
+
     private val NEVER_REMAP = setOf(
         KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
         KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_HOME, KeyEvent.KEYCODE_ENTER,
