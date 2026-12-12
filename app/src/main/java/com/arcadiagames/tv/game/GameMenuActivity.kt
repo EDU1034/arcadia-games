@@ -126,14 +126,14 @@ private fun PauseMenu(title: String, systemId: String, onAction: (String) -> Uni
                     Text("PAUSADO", color = ArcadiaColors.AccentLight, fontSize = 13.sp, letterSpacing = 2.sp)
                     Text(title, color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge)
                     ActionButton("Continuar", primary = true, modifier = Modifier.focusRequester(first)) { onAction(if (changed) GameMenuActivity.ACTION_APPLY else GameMenuActivity.ACTION_CONTINUE) }
-                    ActionButton("🪙  Inserir ficha (crédito)") { onAction(GameMenuActivity.ACTION_COIN) }
+                    ActionButton("🪙  Inserir 20 fichas (créditos)") { onAction(GameMenuActivity.ACTION_COIN) }
                     ActionButton("🖥  Imagem e resolução") { page = MenuPage.VIDEO }
                     ActionButton("🎮  Controle (padrão PS4)") { page = MenuPage.CONTROLS }
                     ActionButton("Salvar progresso") { onAction(GameMenuActivity.ACTION_SAVE) }
                     ActionButton("Carregar progresso salvo") { onAction(GameMenuActivity.ACTION_LOAD) }
                     ActionButton("Reiniciar o jogo") { onAction(GameMenuActivity.ACTION_RESET) }
                     ActionButton("Sair do jogo") { onAction(GameMenuActivity.ACTION_QUIT) }
-                    Text("Ficha: botão Share · Começar: Options · Menu: PS ou Voltar.\nO progresso é salvo automaticamente ao sair.", color = ArcadiaColors.TextMuted, fontSize = 13.sp)
+                    Text("Ficha: Share · Começar: Options (Start) · Menu: botão PS ou Voltar.\nO progresso é salvo automaticamente ao sair.", color = ArcadiaColors.TextMuted, fontSize = 13.sp)
                 }
                 MenuPage.VIDEO -> {
                     Text("IMAGEM E RESOLUÇÃO", color = ArcadiaColors.AccentLight, fontSize = 13.sp, letterSpacing = 2.sp)

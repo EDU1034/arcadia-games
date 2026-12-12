@@ -114,6 +114,7 @@ object GameSettings {
         KeyEvent.KEYCODE_BUTTON_Y -> "△"
         KeyEvent.KEYCODE_BUTTON_SELECT -> "Share"
         KeyEvent.KEYCODE_BUTTON_START -> "Options"
+        KeyEvent.KEYCODE_MENU -> "Options (Menu)"
         KeyEvent.KEYCODE_BUTTON_THUMBL -> "L3"
         KeyEvent.KEYCODE_BUTTON_THUMBR -> "R3"
         else -> KeyEvent.keyCodeToString(code).removePrefix("KEYCODE_").removePrefix("BUTTON_").replace('_', ' ')

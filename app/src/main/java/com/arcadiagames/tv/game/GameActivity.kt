@@ -212,11 +212,15 @@ class GameActivity : ComponentActivity() {
                 GameMenuActivity.ACTION_APPLY -> applySettings()
                 GameMenuActivity.ACTION_COIN -> {
                     applySettings()
-                    // Ficha = Select do RetroPad (no MAME/Neo Geo é o botão de crédito).
-                    view.sendKeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BUTTON_SELECT, 0)
-                    delay(150)
-                    view.sendKeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BUTTON_SELECT, 0)
-                    Toast.makeText(this@GameActivity, "Ficha inserida. Aperte Options para começar.", Toast.LENGTH_SHORT).show()
+                    // 20 fichas de uma vez. Ficha = Select do RetroPad (no MAME/Neo Geo é o botão de crédito).
+                    Toast.makeText(this@GameActivity, "Colocando 20 fichas…", Toast.LENGTH_SHORT).show()
+                    repeat(COINS_PER_INSERT) {
+                        view.sendKeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BUTTON_SELECT, 0)
+                        delay(110)
+                        view.sendKeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BUTTON_SELECT, 0)
+                        delay(110)
+                    }
+                    Toast.makeText(this@GameActivity, "20 fichas inseridas. Aperte Options (Start) para começar.", Toast.LENGTH_LONG).show()
                 }
                 GameMenuActivity.ACTION_QUIT -> finish()
             }
@@ -234,7 +238,9 @@ class GameActivity : ComponentActivity() {
 
     override fun dispatchKeyEvent(original: KeyEvent): Boolean {
         // Botões trocados no menu de controle (o resto segue o padrão do PS4).
+        // No Shield o Options do PS4 pode chegar como "Menu": vira o Start do jogo.
         val mapped = controlMap[original.keyCode]
+            ?: if (original.keyCode == KeyEvent.KEYCODE_MENU) KeyEvent.KEYCODE_BUTTON_START else null
         val event = if (mapped != null) KeyEvent(
             original.downTime, original.eventTime, original.action, mapped, original.repeatCount,
             original.metaState, original.deviceId, original.scanCode, original.flags, original.source,
@@ -243,7 +249,8 @@ class GameActivity : ComponentActivity() {
         val down = event.action == KeyEvent.ACTION_DOWN
 
         when (code) {
-            KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_BUTTON_MODE, KeyEvent.KEYCODE_MENU -> {
+            // Menu de pausa: botão PS ou Voltar (ou Share + Options juntos).
+            KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_BUTTON_MODE -> {
                 if (event.action == KeyEvent.ACTION_UP) openMenu()
                 return true
             }
@@ -290,6 +297,7 @@ class GameActivity : ComponentActivity() {
         private const val EXTRA_ORIGINAL_PATH = "original_path"
         private const val EXTRA_TITLE = "title"
         private const val EXTRA_FRESH = "fresh"
+        private const val COINS_PER_INSERT = 20
         private const val EXTRA_CORE = "core"
         private const val EXTRA_BUILDBOT = "buildbot"
 
