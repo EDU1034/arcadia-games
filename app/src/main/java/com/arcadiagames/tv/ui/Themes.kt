@@ -64,7 +64,7 @@ enum class UiTheme(val label: String, val hint: String) {
     LISTA("Lista", "Carrossel de consoles e lista de jogos com ficha (estilo Batocera)"),
     GRADE("Grade de capas", "Mural com as capas de todos os jogos"),
     CARROSSEL("Carrossel de capas", "Capas passando em fila, a escolhida maior no centro"),
-    ROLETA_CURVA("Roleta curva", "Personagem, vídeo no centro e roleta curva de faixas"),
+    ROLETA_CURVA("Roleta curva", "Tema do HyperSpin inteiro + roleta curva de faixas"),
     FANART("Fanart", "Arte do jogo na tela toda, ficha, vídeo inclinado e caixas"),
     ROLETA("Roleta clássica", "HyperSpin puro: tema inteiro e roleta"),
     STREAMING("Streaming", "Fileiras de capas, como um app de filmes");

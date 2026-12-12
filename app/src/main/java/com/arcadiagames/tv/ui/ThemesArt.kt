@@ -98,24 +98,132 @@ fun rememberGameArt(game: Game): GameArtSet {
     return art
 }
 
-// ================================================================ tema ROLETA CURVA
+// ================================================================ tema ROLETA CURVA (tema do HyperSpin + roleta de faixas)
+
+data class WheelEntry(val key: String, val logo: File?, val art: File?, val label: String)
+
+/** Roleta curva de faixas (cada item: arte de fundo + logo), com anel decorativo e ponteiro. */
+@Composable
+fun CurvedWheel(items: List<WheelEntry>, index: Int, spin: Float, modifier: Modifier = Modifier) {
+    BoxWithConstraints(modifier.fillMaxSize()) {
+        val W = maxWidth; val H = maxHeight
+        Canvas(Modifier.fillMaxSize()) {
+            val cx = size.width * 1.33f; val cy = size.height / 2f; val r = size.height * 0.83f
+            drawCircle(Color(0xE60C0C14), radius = r * 0.93f, center = Offset(cx, cy))
+            drawCircle(Color(0xFF2A2A36), radius = r * 0.93f, center = Offset(cx, cy), style = Stroke(width = 10f))
+            for (k in -7..7) {
+                val a = Math.toRadians(k * 9.0)
+                drawCircle(Color.Black, radius = size.height * 0.018f, center = Offset((cx - r * 0.82f * cos(a)).toFloat(), (cy + r * 0.82f * sin(a)).toFloat()))
+            }
+        }
+        val n = items.size
+        val cx = W * 1.33f; val cy = H / 2; val r = H * 1.0f
+        for (off in -6..6) {
+            if (n == 0) break
+            if (n < 13 && abs(off) > n / 2) continue
+            val item = items[((index + off) % n + n) % n]
+            val o = off + spin
+            val ang = Math.toRadians(o * 8.5)
+            val sel = off == 0
+            val pw = if (sel) W * 0.235f else W * 0.2f
+            val ph = if (sel) H * 0.135f else H * 0.1f
+            val px = cx - r * cos(ang).toFloat()
+            val py = cy + r * sin(ang).toFloat()
+            Box(
+                Modifier.offset(px - pw / 2, py - ph / 2).size(pw, ph)
+                    .graphicsLayer { rotationZ = (-o * 8.5f); alpha = if (sel) 1f else (1f - abs(o) * 0.1f).coerceAtLeast(0.35f) }
+                    .shadow(8.dp, RoundedCornerShape(ph / 2)).clip(RoundedCornerShape(ph / 2))
+                    .background(Color(0xFF1A1A28))
+                    .border(if (sel) 4.dp else 3.dp, if (sel) Color.White else Color(0xFF555566), RoundedCornerShape(ph / 2)),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (item.art != null) AsyncImage(item.art, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().graphicsLayer { alpha = if (sel) 0.9f else 0.6f })
+                if (item.logo != null) AsyncImage(item.logo, item.label, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 8.dp))
+                else Text(item.label, color = Color.White, fontSize = if (sel) 18.sp else 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 14.dp))
+            }
+        }
+        Canvas(Modifier.offset(W * 0.965f, H / 2 - 14.dp).size(26.dp, 28.dp)) {
+            val p = androidx.compose.ui.graphics.Path().apply { moveTo(0f, size.height / 2); lineTo(size.width, 0f); lineTo(size.width, size.height); close() }
+            drawPath(p, Color(0xFFF0F0F5))
+        }
+    }
+}
 
 @Composable
-fun CurvedWheelScreen(state: AppState, systemId: String) {
-    val games = remember(systemId, state.library, state.favorites, state.statsVersion) { state.gamesFor(systemId) }
-    if (games.isEmpty()) { CenterMessage("Nenhum jogo aqui ainda", "Volte e escolha outro console."); return }
-    var index by remember(systemId) { mutableIntStateOf((state.hsGameIndex[systemId] ?: 0).coerceIn(0, games.lastIndex)) }
-    val g = games[index.coerceIn(0, games.lastIndex)]
-    val art = rememberGameArt(g)
-    val focus = remember { FocusRequester() }
-    LaunchedEffect(systemId) { delay(60); runCatching { focus.requestFocus() } }
-    fun set(i: Int) { index = ((i % games.size) + games.size) % games.size; state.hsGameIndex[systemId] = index }
+private fun rememberSpin(index: Int): Float {
     var last by remember { mutableIntStateOf(index) }
     val spin = remember { androidx.compose.animation.core.Animatable(0f) }
     LaunchedEffect(index) {
         val d = (index - last).coerceIn(-1, 1); last = index
         if (d != 0) { spin.snapTo(d.toFloat()); spin.animateTo(0f, tween(160)) }
     }
+    return spin.value
+}
+
+@Composable
+private fun CurvedHints(items: List<Pair<String, String>>, modifier: Modifier) {
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+        items.forEach { (k, t) ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(k, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold); Spacer(Modifier.width(5.dp))
+                Text(t.uppercase(), color = Color(0xFFE6E6EE), fontSize = 12.sp, letterSpacing = 1.sp)
+            }
+        }
+    }
+}
+
+/** Consoles: tema do Main Menu do HyperSpin + roleta curva com os logos dos consoles. */
+@Composable
+fun CurvedMenuScreen(state: AppState) {
+    val entries = state.menuEntries()
+    if (entries.isEmpty()) { HomeScreen(state); return }
+    var index by remember { mutableIntStateOf(state.hsMenuIndex.coerceIn(0, entries.lastIndex)) }
+    val e = entries[index]
+    val games = remember(e.id, state.library, state.favorites) { state.gamesFor(e.id) }
+    val sample = remember(e.id, games.size) { games.firstOrNull { it.video != null } ?: games.firstOrNull() }
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { delay(60); runCatching { focus.requestFocus() } }
+    fun set(i: Int) { index = ((i % entries.size) + entries.size) % entries.size; state.hsMenuIndex = index }
+    val spin = rememberSpin(index)
+    val wheel = remember(entries) {
+        entries.map { en -> WheelEntry(en.id, en.logo, state.gamesFor(en.id).firstOrNull { it.cover != null }?.cover, en.name) }
+    }
+    BoxWithConstraints(
+        Modifier.fillMaxSize().background(Color.Black).focusRequester(focus).focusable()
+            .onKeyEvent { ev ->
+                if (ev.type != KeyEventType.KeyDown) return@onKeyEvent false
+                when (ev.key) {
+                    Key.DirectionDown -> { set(index + 1); true }
+                    Key.DirectionUp -> { set(index - 1); true }
+                    Key.ButtonA, Key.Enter, Key.DirectionCenter, Key.NumPadEnter -> { state.open(Screen.System(e.id)); true }
+                    Key.Menu, Key.ButtonStart -> { state.open(Screen.Settings); true }
+                    else -> false
+                }
+            },
+    ) {
+        Box(Modifier.width(maxHeight * (4f / 3f)).fillMaxHeight()) {
+            ThemeStage(themeFile = state.library.systemThemes[e.id], game = sample, fallbackTitle = e.name, animKey = "menu:" + e.id)
+        }
+        CurvedWheel(wheel, index, spin)
+        Text("${games.size} JOGOS", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold,
+            modifier = Modifier.align(Alignment.BottomStart).padding(start = maxWidth * 0.3f, bottom = 40.dp))
+        CurvedHints(listOf("Options" to "Menu", "✕" to "Selecionar", "↑↓" to "Escolher"), Modifier.align(Alignment.BottomStart).padding(start = 30.dp, bottom = 8.dp))
+    }
+}
+
+/** Jogos: tema do HyperSpin do jogo inteiro (personagem, logo, vídeo no lugar do tema) + roleta curva + sinopse. */
+@Composable
+fun CurvedWheelScreen(state: AppState, systemId: String) {
+    val games = remember(systemId, state.library, state.favorites, state.statsVersion) { state.gamesFor(systemId) }
+    if (games.isEmpty()) { CenterMessage("Nenhum jogo aqui ainda", "Volte e escolha outro console."); return }
+    var index by remember(systemId) { mutableIntStateOf((state.hsGameIndex[systemId] ?: 0).coerceIn(0, games.lastIndex)) }
+    val g = games[index.coerceIn(0, games.lastIndex)]
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(systemId) { delay(60); runCatching { focus.requestFocus() } }
+    fun set(i: Int) { index = ((i % games.size) + games.size) % games.size; state.hsGameIndex[systemId] = index }
+    val spin = rememberSpin(index)
+    val wheel = remember(games) { games.map { WheelEntry(it.id, it.logo, it.cover, it.title) } }
+    var showInfo by remember { mutableStateOf(true) }
 
     BoxWithConstraints(
         Modifier.fillMaxSize().background(Color.Black).focusRequester(focus).focusable()
@@ -125,102 +233,35 @@ fun CurvedWheelScreen(state: AppState, systemId: String) {
                     Key.DirectionDown -> { set(index + 1); true }
                     Key.DirectionUp -> { set(index - 1); true }
                     Key.ButtonA, Key.Enter, Key.DirectionCenter, Key.NumPadEnter -> { state.play(g); true }
-                    Key.ButtonY -> { set((games.indices).random()); true }      // △ aleatório
-                    Key.ButtonX -> { state.toggleFavorite(g); true }            // □ favorito
-                    Key.ButtonL1, Key.ButtonR1, Key.ButtonL2, Key.ButtonR2, Key.Menu, Key.ButtonStart ->
-                        themeGameKeys(e.key, state, systemId, games, index) { set(it) }
-                    else -> false
+                    Key.ButtonY -> { set(games.indices.random()); true }   // △ aleatório
+                    Key.ButtonX -> { state.toggleFavorite(g); true }       // □ favorito
+                    Key.DirectionLeft -> { showInfo = !showInfo; true }   // ← mostra/esconde a sinopse
+                    else -> themeGameKeys(e.key, state, systemId, games, index) { set(it) }
                 }
             },
     ) {
-        val W = maxWidth; val H = maxHeight
-        // fundo: arte do tema (ou capa), escurecida
-        val bg = art.fanart ?: g.cover
-        if (bg != null) AsyncImage(bg, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().graphicsLayer { alpha = 0.5f })
-        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Color(0x66000000), Color(0x33000000), Color(0x99000000)))))
-
-        // personagem grande à esquerda
-        if (art.character != null) {
-            AsyncImage(art.character, null, contentScale = ContentScale.Fit, alignment = Alignment.BottomStart,
-                modifier = Modifier.offset(x = -W * 0.01f, y = H * 0.06f).width(W * 0.33f).height(H * 0.94f))
-        } else if (g.cover != null) {
-            AsyncImage(g.cover, null, contentScale = ContentScale.Fit, modifier = Modifier.offset(x = W * 0.02f, y = H * 0.18f).width(W * 0.22f).height(H * 0.6f))
+        // tema do HyperSpin inteiro, encostado à esquerda (4:3), com o vídeo no lugar do próprio tema
+        Box(Modifier.width(maxHeight * (4f / 3f)).fillMaxHeight()) {
+            ThemeStage(themeFile = g.theme, game = g, fallbackTitle = g.title, animKey = g.id)
         }
-
-        // vídeo com moldura arredondada
-        val vx = W * 0.26f; val vy = H * 0.12f; val vw = W * 0.435f; val vh = H * 0.6f
-        Box(
-            Modifier.offset(vx, vy).size(vw, vh).shadow(18.dp, RoundedCornerShape(28.dp))
-                .clip(RoundedCornerShape(28.dp)).background(Color.Black).border(4.dp, Color(0xEEFFFFFF), RoundedCornerShape(28.dp)),
-        ) {
-            val v = g.video
-            if (v != null) VideoPreview(v, Modifier.fillMaxSize(), fill = false, sound = true)
-            else if (g.cover != null) AsyncImage(g.cover, g.title, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
-        }
-        // logo do jogo por cima, no alto
-        Box(Modifier.offset(W * 0.27f, H * 0.0f).width(W * 0.42f).height(H * 0.22f), contentAlignment = Alignment.Center) {
-            if (g.logo != null) AsyncImage(g.logo, g.title, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
-            else Text(g.title, color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Bold, maxLines = 2)
-        }
-        // sinopse logo abaixo do vídeo
-        Column(
-            Modifier.offset(vx, vy + vh + 10.dp).width(vw).background(Color(0xD0080810), RoundedCornerShape(12.dp)).padding(horizontal = 14.dp, vertical = 8.dp),
-        ) {
-            Text(listOfNotNull(g.year, g.genre, g.developer, g.players?.let { "$it jog." }).joinToString(" · ").ifEmpty { g.system.name },
-                color = Gold, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-            Text(g.description?.replace(Regex("\\s+"), " ") ?: "Sinopse ainda não baixada.", color = Color(0xFFE8E8F0), fontSize = 12.sp,
-                lineHeight = 16.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
-        }
-
-        // anel decorativo e roleta curva à direita
-        Canvas(Modifier.fillMaxSize()) {
-            val cx = size.width * 1.33f; val cy = size.height / 2f; val r = size.height * 0.83f
-            drawCircle(Color(0xFF0C0C14), radius = r * 0.93f, center = Offset(cx, cy))
-            drawCircle(Color(0xFF2A2A36), radius = r * 0.93f, center = Offset(cx, cy), style = Stroke(width = 10f))
-            for (k in -7..7) {
-                val a = Math.toRadians(k * 9.0)
-                drawCircle(Color.Black, radius = size.height * 0.018f, center = Offset((cx - r * 0.82f * cos(a)).toFloat(), (cy + r * 0.82f * sin(a)).toFloat()))
-            }
-        }
-        val cx = W * 1.33f; val cy = H / 2; val r = H * 1.0f
-        for (off in -6..6) {
-            val i = ((index + off) % games.size + games.size) % games.size
-            if (games.size < 13 && abs(off) > games.size / 2) continue
-            val o = off + spin.value
-            val ang = Math.toRadians(o * 8.5)
-            val sel = off == 0
-            val pw = if (sel) W * 0.235f else W * 0.2f
-            val ph = if (sel) H * 0.135f else H * 0.1f
-            val px = cx - r * cos(ang).toFloat()
-            val py = cy + r * sin(ang).toFloat()
-            val item = games[i]
-            Box(
-                Modifier.offset(px - pw / 2, py - ph / 2).size(pw, ph)
-                    .graphicsLayer { rotationZ = (-o * 8.5f); alpha = if (sel) 1f else (1f - abs(o) * 0.1f).coerceAtLeast(0.35f) }
-                    .shadow(8.dp, RoundedCornerShape(ph / 2)).clip(RoundedCornerShape(ph / 2))
-                    .background(Color(0xFF1A1A28))
-                    .border(if (sel) 4.dp else 3.dp, if (sel) Color.White else Color(0xFF555566), RoundedCornerShape(ph / 2)),
-                contentAlignment = Alignment.Center,
+        LaunchedEffect(g.id) { if (g.cover == null) state.requestCover(g) }
+        CurvedWheel(wheel, index, spin)
+        // sinopse discreta embaixo (← esconde)
+        if (showInfo) {
+            Column(
+                Modifier.align(Alignment.BottomStart).padding(start = 24.dp, bottom = 34.dp).width(maxWidth * 0.5f)
+                    .background(Color(0xC8080810), RoundedCornerShape(12.dp)).padding(horizontal = 14.dp, vertical = 8.dp),
             ) {
-                LaunchedEffect(item.id, item.cover) { if (item.cover == null) state.requestCover(item) }
-                if (item.cover != null) AsyncImage(item.cover, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().graphicsLayer { alpha = if (sel) 0.95f else 0.7f })
-                if (item.logo != null) AsyncImage(item.logo, item.title, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 8.dp))
-                else Text(item.title, color = Color.White, fontSize = if (sel) 18.sp else 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 14.dp))
+                Text((if (g.id in state.favorites) "★ " else "") + listOfNotNull(g.year, g.genre, g.developer, g.players?.let { "$it jog." }).joinToString(" · ").ifEmpty { g.title },
+                    color = Gold, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                Text(g.description?.replace(Regex("\\s+"), " ") ?: "Sinopse ainda não baixada.", color = Color(0xFFE8E8F0), fontSize = 12.sp,
+                    lineHeight = 16.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
             }
         }
-        // ponteiro do escolhido
-        Canvas(Modifier.offset(W * 0.965f, H / 2 - 14.dp).size(26.dp, 28.dp)) {
-            val p = androidx.compose.ui.graphics.Path().apply { moveTo(0f, size.height / 2); lineTo(size.width, 0f); lineTo(size.width, size.height); close() }
-            drawPath(p, Color(0xFFF0F0F5))
-        }
-        Row(Modifier.align(Alignment.BottomStart).padding(start = 30.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-            listOf("Options" to "Menu", "□" to if (g.id in state.favorites) "Tirar favorito" else "Favorito", "△" to "Aleatório", "✕" to "Jogar", "↑↓" to "Escolher").forEach { (k, t) ->
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(k, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold); Spacer(Modifier.width(5.dp))
-                    Text(t.uppercase(), color = Color(0xFFE6E6EE), fontSize = 12.sp, letterSpacing = 1.sp)
-                }
-            }
-        }
+        CurvedHints(
+            listOf("Options" to "Menu", "□" to "Favorito", "△" to "Aleatório", "✕" to "Jogar", "↑↓" to "Escolher", "←" to "Sinopse"),
+            Modifier.align(Alignment.BottomStart).padding(start = 30.dp, bottom = 8.dp),
+        )
     }
 }
 
