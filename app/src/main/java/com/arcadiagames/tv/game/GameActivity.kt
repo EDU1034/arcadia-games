@@ -256,6 +256,20 @@ class GameActivity : ComponentActivity() {
                 }
                 GameMenuActivity.ACTION_RESET -> view.reset()
                 GameMenuActivity.ACTION_REWIND -> rewindSeconds(10)
+                GameMenuActivity.ACTION_APPLY -> applySettings()
+                GameMenuActivity.ACTION_COIN -> {
+                    applySettings()
+                    // 20 fichas de uma vez. Ficha = Select do RetroPad (no MAME/Neo Geo é o botão de crédito).
+                    Toast.makeText(this@GameActivity, "Colocando 20 fichas…", Toast.LENGTH_SHORT).show()
+                    repeat(COINS_PER_INSERT) {
+                        view.sendKeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BUTTON_SELECT, 0)
+                        delay(110)
+                        view.sendKeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BUTTON_SELECT, 0)
+                        delay(110)
+                    }
+                    Toast.makeText(this@GameActivity, "20 fichas inseridas. Aperte Options (Start) para começar.", Toast.LENGTH_LONG).show()
+                }
+                GameMenuActivity.ACTION_QUIT -> finish()
                 else -> when {
                     action.startsWith("speed:") -> {
                         speed = action.removePrefix("speed:").toIntOrNull() ?: 1
@@ -274,20 +288,6 @@ class GameActivity : ComponentActivity() {
                         else { withContext(Dispatchers.IO) { runCatching { view.unserializeState(st) } }; rewind.clear(); rewindBytes = 0 }
                     }
                 }
-                GameMenuActivity.ACTION_APPLY -> applySettings()
-                GameMenuActivity.ACTION_COIN -> {
-                    applySettings()
-                    // 20 fichas de uma vez. Ficha = Select do RetroPad (no MAME/Neo Geo é o botão de crédito).
-                    Toast.makeText(this@GameActivity, "Colocando 20 fichas…", Toast.LENGTH_SHORT).show()
-                    repeat(COINS_PER_INSERT) {
-                        view.sendKeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BUTTON_SELECT, 0)
-                        delay(110)
-                        view.sendKeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BUTTON_SELECT, 0)
-                        delay(110)
-                    }
-                    Toast.makeText(this@GameActivity, "20 fichas inseridas. Aperte Options (Start) para começar.", Toast.LENGTH_LONG).show()
-                }
-                GameMenuActivity.ACTION_QUIT -> finish()
             }
         }
     }
