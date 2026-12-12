@@ -78,21 +78,20 @@ object HyperSpinScanner {
 
     private data class DbEntry(val title: String?, val year: String?, val maker: String?, val genre: String?)
 
-    /** Procura pastas HyperSpin até 2 níveis abaixo da raiz do disco. */
+    /**
+     * Procura só pastas com "hyperspin" no nome, na raiz do disco (ex.: D:\\Hyperspin, D:\\Hyperspin3)
+     * ou um nível abaixo (ex.: Jogos/Hyperspin). Não entra em nenhuma outra pasta.
+     */
     fun findRoots(volume: File): List<File> {
-        val found = mutableListOf<File>()
-        fun check(dir: File, depth: Int) {
-            if (depth > 2) return
-            val children = names(dir).filter { !it.startsWith(".") && !it.contains('.') }.map { File(dir, it) }.filter { it.isDirectory }
-            val names = children.map { it.name.lowercase() }.toSet()
-            if (dir.name.contains("hyperspin", ignoreCase = true) && "media" in names) {
-                found.add(dir)
-                return
-            }
-            children.forEach { check(it, depth + 1) }
-        }
-        check(volume, 0)
-        return found
+        fun isHs(d: File) = d.name.contains("hyperspin", ignoreCase = true) &&
+            names(d).any { it.equals("Media", true) }
+        val top = names(volume).filter { !it.startsWith(".") && !it.contains('.') }
+        val found = top.filter { it.contains("hyperspin", ignoreCase = true) }.map { File(volume, it) }.filter { isHs(it) }
+        if (found.isNotEmpty()) return found
+        // Um nível abaixo, só dentro de pastas de jogos comuns
+        return top.filter { n -> listOf("jogos", "games", "emuladores", "emulators", "retro", "frontend").any { n.contains(it, true) } }
+            .flatMap { p -> names(File(volume, p)).filter { it.contains("hyperspin", true) }.map { File(File(volume, p), it) } }
+            .filter { isHs(it) }
     }
 
     fun scan(volume: File, onProgress: (String) -> Unit = {}): Result {

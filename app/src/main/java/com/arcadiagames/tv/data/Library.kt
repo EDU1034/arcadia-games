@@ -81,7 +81,10 @@ object ArcadiaPaths {
                 }
             }
         }
+        // O mesmo HD aparece em /storage/XXXX e /mnt/media_rw/XXXX: lê só uma vez.
         return found.filter { it.absolutePath != internal.absolutePath }
+            .sortedBy { if (it.absolutePath.startsWith("/storage/")) 0 else 1 }
+            .distinctBy { it.name }
     }
 
     /**
@@ -177,7 +180,8 @@ object LibraryScanner {
         }
         // Pen drive / HD sem HyperSpin: varre o USB, em qualquer pasta, e descobre o sistema sozinho.
         // Com HyperSpin, lê só a pasta dele (como o HyperSpin para Android) — varrer o HD inteiro é lento.
-        volumes.filter { it.absolutePath !in volumesWithHyperSpin }.forEach { volume ->
+        // Sem varredura do disco inteiro: fora do HyperSpin, só a pasta Arcadia (Arcadia/roms/<sistema>) e "roms".
+        emptyList<File>().forEach { volume ->
             onProgress("Procurando jogos em ${volume.name}…")
             runCatching { UsbScanner.scan(volume, roots + hyperSpinRoots) }.getOrNull()?.forEach { (id, games) ->
                 found.getOrPut(id) { mutableListOf() }.addAll(games)
