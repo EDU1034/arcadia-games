@@ -139,6 +139,14 @@ object HyperSpinScanner {
 
         val total = names.size
         val doneCount = java.util.concurrent.atomic.AtomicInteger(0)
+        val dbCache = java.util.concurrent.ConcurrentHashMap<String, Map<String, DbEntry>>()
+        fun dbFor(name: String): Map<String, DbEntry> = dbCache.getOrPut(name.lowercase()) {
+            roots.firstNotNullOfOrNull { r ->
+                childIgnoreCase(r, "Databases")?.let { childIgnoreCase(it, name) }
+                    ?.let { childIgnoreCase(it, "$name.xml") }?.takeIf { it.exists() }
+            }?.let { parseDatabase(it) }.orEmpty()
+        }
+
         fun processSystemInner(hsName: String) {
             val ini = roots.firstNotNullOfOrNull { r ->
                 childIgnoreCase(r, "Settings_Android")?.let { childIgnoreCase(it, "$hsName.ini") }
@@ -159,10 +167,7 @@ object HyperSpinScanner {
             }
             if (romDir == null) return
 
-            val db = roots.firstNotNullOfOrNull { r ->
-                childIgnoreCase(r, "Databases")?.let { childIgnoreCase(it, hsName) }
-                    ?.let { childIgnoreCase(it, "$hsName.xml") }?.takeIf { it.exists() }
-            }?.let { parseDatabase(it) }.orEmpty()
+            val db = dbFor(hsName)
 
             val system = builtIn ?: synchronized(lock) { extraSystems.getOrPut(slug(hsName)) { dynamicSystem(hsName, ini, embedded) } }
             synchronized(lock) { hsToId[hsName.lowercase()] = system.id }
@@ -199,10 +204,12 @@ object HyperSpinScanner {
             val fallbackThemes = if (mediaNames.size > 1) mediaIndex("MAME", "Themes", setOf("zip")) else emptyMap()
             val defaultTheme = themes["default"] ?: fallbackThemes["default"]
 
+            // Arcade sem o jogo na própria base: usa o nome da base do MAME (ex.: "sfa" -> "Street Fighter Alpha").
+            val mameDb = if (arcade && !hsName.equals("MAME", true)) dbFor("MAME") else emptyMap()
             val out = ArrayList<Game>(files.size)
             for (file in files) {
                 val key = file.nameWithoutExtension.lowercase()
-                val entry = db[key]
+                val entry = db[key] ?: mameDb[key]
                 val title = entry?.title?.let { LibraryScanner.cleanTitle(it) }
                     ?: LibraryScanner.cleanTitle(file.nameWithoutExtension)
                 out.add(

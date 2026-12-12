@@ -66,6 +66,7 @@ object ArcadeDb {
         InfoStore.merge(
             game,
             mapOf(
+                "name" to r.optString("short_title").ifBlank { r.optString("title") },
                 "desc" to desc?.let { "$it\n\n(C) arcade-history.com" },
                 "year" to r.optString("year").take(4).takeIf { it.all(Char::isDigit) },
                 "genre" to r.optString("genre").substringBefore('/').trim(),
