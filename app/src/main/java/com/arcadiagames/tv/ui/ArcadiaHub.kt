@@ -281,7 +281,8 @@ private fun HubLayout(
                     .clip(RoundedCornerShape(16.dp)),
             ) {
                 val video = shown.video
-                if (video != null && wheelFocused) {
+                // Na roleta, ou numa recomendação que tem tema próprio: o vídeo toca aqui na moldura grande.
+                if (video != null && (wheelFocused || hasOwnTheme(shown))) {
                     VideoPreview(video, Modifier.fillMaxSize(), sound = true)
                 } else {
                     AsyncImage(shown.cover, shown.title, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
@@ -395,8 +396,8 @@ private fun RowCard(game: Game, onFocused: () -> Unit, onClick: () -> Unit) {
             onFocused = onFocused, onClick = onClick,
         ) {
             val video = game.video
-            // Selecionado: toca o vídeo do jogo (com som) no lugar da capa.
-            if (focused && video != null) VideoPreview(video, Modifier.fillMaxSize(), sound = true)
+            // Selecionado e sem tema próprio: toca o vídeo no card (com tema, o vídeo aparece na moldura grande).
+            if (focused && video != null && !hasOwnTheme(game)) VideoPreview(video, Modifier.fillMaxSize(), sound = true)
             else GameArt(game, Modifier.fillMaxSize())
         }
         if (hasSave) {
@@ -406,6 +407,10 @@ private fun RowCard(game: Game, onFocused: () -> Unit, onClick: () -> Unit) {
         }
     }
 }
+
+/** Tema feito para o jogo (não o tema padrão do sistema). */
+private fun hasOwnTheme(game: Game): Boolean =
+    game.theme != null && !game.theme.nameWithoutExtension.equals("default", ignoreCase = true)
 
 /** Sinopse num parágrafo corrido: tira quebras de linha e espaços sobrando que embolam o texto. */
 private fun cleanSynopsis(raw: String?): String? {
