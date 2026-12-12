@@ -108,11 +108,12 @@ object EsThemeStore {
         Next Level Remix|ordovice/es-theme-next-level-remix
     """.trimIndent().lines().filter { it.contains('|') }.map { Entry(it.substringBefore('|').trim(), it.substringAfter('|').trim()) }
 
-    /** Pasta do HyperSpin no HD (definida quando a biblioteca é lida). Os temas vão para lá, não para a memória do Shield. */
+    /** Pasta do HyperSpin no HD (definida quando a biblioteca é lida). */
     @Volatile var hyperSpinRoot: File? = null
-
     /** Pastas do app nos HDs/pendrives (Android/data/...): o Android sempre deixa o app gravar nelas. */
     @Volatile var appUsbDirs: List<File> = emptyList()
+    /** Onde ficam as imagens do tema em uso (só as que aparecem na tela). */
+    @Volatile var cacheDir: File? = null
 
     private val internalRoot: File get() = File(ArcadiaPaths.root, "esthemes")
 
@@ -120,51 +121,43 @@ object EsThemeStore {
         d.mkdirs(); val t = File(d, ".teste"); t.writeText("ok"); t.delete(); true
     }.getOrDefault(false)
 
+    private fun volumeOf(f: File): String = f.absolutePath.split('/').take(3).joinToString("/")
+
     @Volatile private var cachedRoot: File? = null
+    /** Pasta onde os temas são gravados: HD externo sempre que o Android deixar. */
     val root: File get() {
         cachedRoot?.let { return it }
         val hs = hyperSpinRoot
         val r = hs?.let { File(it, "Arcadia/temas-batocera") }?.takeIf { writable(it) }
-            ?: hs?.let { h -> appUsbDirs.firstOrNull { it.absolutePath.startsWith(volumeOf(h) + "/") } }
-                ?.let { File(it, "temas-batocera") }?.takeIf { writable(it) }
+            ?: hs?.let { h -> appUsbDirs.firstOrNull { it.absolutePath.startsWith(volumeOf(h) + "/") } }?.let { File(it, "temas-batocera") }?.takeIf { writable(it) }
             ?: appUsbDirs.map { File(it, "temas-batocera") }.firstOrNull { writable(it) }
             ?: internalRoot
-        if (hs != null) cachedRoot = r
+        if (hs != null || r != internalRoot) cachedRoot = r
         return r
     }
 
-    /** "/storage/XXXX-XXXX" do caminho. */
-    private fun volumeOf(f: File): String = f.absolutePath.split('/').take(3).joinToString("/")
+    val onHd: Boolean get() = root != internalRoot
+    val locationLabel: String get() = if (onHd) "no HD externo (${root.absolutePath.substringAfter("/storage/").substringBefore("/")})" else "na memória do Shield (o Android não deixou gravar no HD)"
 
     private fun bases(): List<File> = (listOf(root, internalRoot) + appUsbDirs.map { File(it, "temas-batocera") } +
         listOfNotNull(hyperSpinRoot?.let { File(it, "Arcadia/temas-batocera") })).distinct()
 
-    /** Pasta do tema baixado (onde está o theme.xml), no HD ou no aparelho, ou null. */
-    fun installedDir(e: Entry): File? {
-        for (base in bases()) {
-            val d = File(base, e.folder)
-            if (!File(d, ".completo").exists()) continue      // download que ficou pela metade
-            if (File(d, "theme.xml").exists()) return d
-            d.listFiles()?.firstOrNull { File(it, "theme.xml").exists() }?.let { return it }
-        }
-        return null
-    }
+    /** O tema baixado (um .zip, lido direto do HD), ou null. */
+    fun installedDir(e: Entry): File? = bases().map { File(it, e.folder + ".zip") }.firstOrNull { it.isFile && it.length() > 1000 }
 
-    fun delete(e: Entry) { bases().forEach { File(it, e.folder).deleteRecursively() } }
+    fun delete(e: Entry) { bases().forEach { File(it, e.folder + ".zip").delete(); File(it, e.folder + ".zip.part").delete(); File(it, e.folder).deleteRecursively() } }
 
-    /** Baixa o tema do GitHub do autor e descompacta em Arcadia/esthemes/<pasta>. */
+    /** Baixa o tema do GitHub do autor como um único .zip (não descompacta: lê direto do zip). */
     suspend fun download(e: Entry, onProgress: (Float) -> Unit): File = withContext(Dispatchers.IO) {
         try { downloadTo(root, e, onProgress) }
         catch (t: Throwable) {
             val failed = root
             if (failed == internalRoot) throw t
-            File(failed, e.folder).deleteRecursively()
+            File(failed, e.folder + ".zip.part").delete()
             cachedRoot = internalRoot
             downloadTo(internalRoot, e, onProgress)   // HD recusou: guarda no aparelho
         }
     }
-
-    private val badChars = Regex("[:*?\"<>|\\\\]")
 
     private fun downloadTo(root: File, e: Entry, onProgressRaw: (Float) -> Unit): File {
         var last = -1
@@ -187,53 +180,62 @@ object EsThemeStore {
             val c = open("https://api.github.com/repos/${e.repo}")
             JSONObject(c.inputStream.bufferedReader().readText()).optString("default_branch").also { c.disconnect() }
         }.getOrNull()?.ifBlank { null } ?: "main"
-        val dest = File(root, e.folder)
-        val tmpZip = File(root, e.folder + ".zip.part")
         root.mkdirs()
+        val dest = File(root, e.folder + ".zip")
+        val part = File(root, e.folder + ".zip.part")
         val c = runCatching { open("https://codeload.github.com/${e.repo}/zip/refs/heads/$branch") }
             .recoverCatching { open("https://codeload.github.com/${e.repo}/zip/refs/heads/" + if (branch == "main") "master" else "main") }.getOrThrow()
         val total = c.contentLengthLong
-        c.inputStream.use { input ->
-            tmpZip.outputStream().use { out ->
-                val buf = ByteArray(1 shl 16); var done = 0L
-                while (true) {
-                    val n = input.read(buf); if (n < 0) break
-                    out.write(buf, 0, n); done += n
-                    onProgress(if (total > 0) (done.toFloat() / total) * 0.85f else ((done / 1_000_000f) % 85f) / 100f)
+        try {
+            c.inputStream.use { input ->
+                part.outputStream().buffered(1 shl 17).use { out ->
+                    val buf = ByteArray(1 shl 16); var done = 0L
+                    while (true) {
+                        val n = input.read(buf); if (n < 0) break
+                        out.write(buf, 0, n); done += n
+                        onProgress(if (total > 0) (done.toFloat() / total).coerceAtMost(0.99f) else ((done / 2_000_000f) % 99f) / 100f)
+                    }
                 }
             }
-        }
-        c.disconnect()
-        dest.deleteRecursively(); dest.mkdirs()
-        ZipInputStream(tmpZip.inputStream().buffered(1 shl 16)).use { zin ->
-            while (true) {
-                val en = zin.nextEntry ?: break
-                val rel = en.name.substringAfter('/', "").replace(badChars, "_")  // tira a pasta "repo-branch/"
-                if (rel.isEmpty() || rel.contains("..")) continue
-                if (rel.endsWith(".7z") || rel.endsWith(".psd")) continue
-                val f = File(dest, rel)
-                runCatching { if (en.isDirectory) f.mkdirs() else { f.parentFile?.mkdirs(); f.outputStream().use { zin.copyTo(it) } } }
-            }
-        }
-        tmpZip.delete()
-        File(dest, ".completo").writeText("ok")
+        } finally { c.disconnect() }
+        // confere que é um zip com theme.xml antes de aceitar
+        val ok = runCatching { java.util.zip.ZipFile(part).use { z -> z.entries().asSequence().any { it.name.endsWith("theme.xml") } } }.getOrDefault(false)
+        if (!ok) { part.delete(); error("O tema baixado não tem theme.xml") }
+        dest.delete()
+        if (!part.renameTo(dest)) { part.copyTo(dest, overwrite = true); part.delete() }
         onProgress(1f)
-        return installedDir(e) ?: error("O tema baixado não tem theme.xml")
+        return dest
     }
+
+    /** Extrai (uma vez) um arquivo do zip do tema para mostrar na tela. Roda fora da tela principal. */
+    fun asset(zip: File, entry: String): File? = runCatching {
+        val base = cacheDir ?: return null
+        val out = File(base, zip.nameWithoutExtension + "/" + entry.replace(Regex("[^A-Za-z0-9._/-]"), "_"))
+        if (out.isFile && out.length() > 0) return out
+        java.util.zip.ZipFile(zip).use { z ->
+            val en = z.getEntry(entry) ?: return null
+            out.parentFile?.mkdirs()
+            val tmp = File(out.parentFile, out.name + ".tmp")
+            z.getInputStream(en).use { i -> tmp.outputStream().use { i.copyTo(it) } }
+            tmp.renameTo(out)
+        }
+        out
+    }.getOrNull()
 }
 
 /** Um elemento do tema (image, text, textlist, carousel, video, ...). */
 class EsElem(val type: String, val name: String, val extra: Boolean, val order: Int) {
     val props = LinkedHashMap<String, String>()
+    /** Imagens: caminho dentro do zip do tema. */
     val paths = ArrayList<String>()
 }
 
-/** Tema carregado para um sistema: views -> elementos. */
-class EsThemeModel(val dir: File, val views: Map<String, LinkedHashMap<String, EsElem>>) {
+/** Tema carregado para um sistema: views -> elementos. [zip] = arquivo do tema. */
+class EsThemeModel(val zip: File, val views: Map<String, LinkedHashMap<String, EsElem>>) {
     fun view(vararg names: String): LinkedHashMap<String, EsElem>? = names.firstNotNullOfOrNull { views[it]?.takeIf { v -> v.isNotEmpty() } }
 }
 
-/** Lê o theme.xml do EmulationStation (Batocera): includes, variáveis, subsets e condições. */
+/** Lê o theme.xml do EmulationStation (Batocera) direto do zip: includes, variáveis, subsets e condições. */
 object EsThemeParser {
     private val cache = HashMap<String, EsThemeModel>()
 
@@ -264,17 +266,29 @@ object EsThemeParser {
         }
     }
 
-    fun load(dir: File, systemTheme: String, systemName: String, systemFullName: String): EsThemeModel {
-        val key = dir.absolutePath + "|" + systemTheme
+    fun load(zip: File, systemTheme: String, systemName: String, systemFullName: String): EsThemeModel {
+        val key = zip.absolutePath + "|" + systemTheme
         synchronized(cache) { cache[key]?.let { return it } }
-        val m = Loader(dir, systemTheme, systemName, systemFullName).load()
+        val m = java.util.zip.ZipFile(zip).use { z -> Loader(zip, z, systemTheme, systemName, systemFullName).load() }
         synchronized(cache) { cache[key] = m }
         return m
     }
 
     fun clearCache() = synchronized(cache) { cache.clear() }
 
-    private class Loader(val dir: File, val sys: String, sysName: String, sysFull: String) {
+    /** Junta "a/b" + "./../c/d.png" = "a/c/d.png". */
+    fun join(base: String, rel: String): String {
+        val parts = ArrayList<String>()
+        if (!rel.startsWith("/")) base.split('/').filter { it.isNotEmpty() }.forEach { parts.add(it) }
+        for (p in rel.replace('\\', '/').split('/')) when (p) {
+            "", "." -> Unit
+            ".." -> if (parts.isNotEmpty()) parts.removeAt(parts.size - 1)
+            else -> parts.add(p)
+        }
+        return parts.joinToString("/")
+    }
+
+    private class Loader(val zipFile: File, val zip: java.util.zip.ZipFile, val sys: String, sysName: String, sysFull: String) {
         val vars = HashMap<String, String>().apply {
             put("system.theme", sys); put("system.name", sysName); put("system.fullName", sysFull)
             put("lang", "pt"); put("screen.width", "1920"); put("screen.height", "1080"); put("screen.ratio", "16/9")
@@ -285,12 +299,17 @@ object EsThemeParser {
         val views = LinkedHashMap<String, LinkedHashMap<String, EsElem>>()
         var order = 0
         val visited = HashSet<String>()
+        /** nome em minúsculas -> nome real (temas feitos no Windows erram maiúsculas). */
+        val names: Map<String, String> = zip.entries().asSequence().filter { !it.isDirectory }.associate { it.name.lowercase() to it.name }
+        /** Pasta raiz do tema dentro do zip ("repo-branch/"). */
+        val prefix: String = names.values.filter { it.endsWith("theme.xml") }.minByOrNull { it.count { c -> c == '/' } }?.substringBeforeLast('/', "") ?: ""
+
+        fun find(path: String): String? = names[path.lowercase()]
 
         fun load(): EsThemeModel {
-            val sysFile = File(dir, "$sys/theme.xml")
-            val start = if (sysFile.exists()) sysFile else File(dir, "theme.xml")
-            processFile(start)
-            return EsThemeModel(dir, views)
+            val start = find(join(prefix, "$sys/theme.xml")) ?: find(join(prefix, "theme.xml"))
+            if (start != null) processFile(start)
+            return EsThemeModel(zipFile, views)
         }
 
         fun resolve(s: String): String {
@@ -301,12 +320,13 @@ object EsThemeParser {
             return out.trim()
         }
 
-        fun processFile(f: File) {
-            if (!f.exists() || !visited.add(f.canonicalPath) || visited.size > 200) return
+        fun processFile(entry: String) {
+            if (!visited.add(entry) || visited.size > 400) return
+            val en = zip.getEntry(entry) ?: return
             val doc = runCatching {
-                DocumentBuilderFactory.newInstance().apply { isNamespaceAware = false; isValidating = false }.newDocumentBuilder().parse(f)
+                zip.getInputStream(en).use { DocumentBuilderFactory.newInstance().apply { isNamespaceAware = false; isValidating = false }.newDocumentBuilder().parse(it) }
             }.getOrNull() ?: return
-            processChildren(doc.documentElement, f.parentFile ?: dir)
+            processChildren(doc.documentElement, entry.substringBeforeLast('/', ""))
         }
 
         fun children(e: Element): List<Element> {
@@ -317,7 +337,6 @@ object EsThemeParser {
 
         fun ok(e: Element): Boolean {
             e.getAttribute("ifSubset").takeIf { it.isNotBlank() }?.let { cond ->
-                // "a:x|y, b:z"
                 val all = cond.split(',').all { part ->
                     val name = part.substringBefore(':').trim(); val vals = part.substringAfter(':', "").split('|').map { it.trim() }
                     val cur = subsets[name] ?: return@all true
@@ -336,13 +355,13 @@ object EsThemeParser {
             return true
         }
 
-        fun processChildren(root: Element, base: File) {
+        fun processChildren(root: Element, base: String) {
             for (c in children(root)) {
                 if (!ok(c)) continue
                 when (c.tagName) {
                     "include" -> {
                         val p = resolve(c.textContent ?: "")
-                        if (p.isNotBlank()) processFile(File(base, p.removePrefix("./")))
+                        if (p.isNotBlank() && !p.contains("\${")) find(join(base, p))?.let { processFile(it) }
                     }
                     "subset" -> {
                         val name = c.getAttribute("name")
@@ -353,7 +372,7 @@ object EsThemeParser {
                         if (chosen != null) {
                             subsets[name] = chosen.getAttribute("name")
                             val p = resolve(chosen.textContent ?: "")
-                            if (p.isNotBlank()) processFile(File(base, p.removePrefix("./")))
+                            if (p.isNotBlank() && !p.contains("\${")) find(join(base, p))?.let { processFile(it) }
                         }
                     }
                     "variables" -> for (v in children(c)) if (ok(v)) vars[v.tagName] = resolve(v.textContent ?: "")
@@ -364,13 +383,13 @@ object EsThemeParser {
             }
         }
 
-        fun processView(v: Element, base: File) {
-            val names = v.getAttribute("name").split(',').map { it.trim() }.filter { it.isNotEmpty() }
+        fun processView(v: Element, base: String) {
+            val vnames = v.getAttribute("name").split(',').map { it.trim() }.filter { it.isNotEmpty() }
             for (el in children(v)) {
                 if (!ok(el)) continue
                 val elNames = el.getAttribute("name").split(',').map { it.trim() }.filter { it.isNotEmpty() }
                 val extra = el.getAttribute("extra") == "true"
-                for (vn in names) {
+                for (vn in vnames) {
                     val map = views.getOrPut(vn) { LinkedHashMap() }
                     for (en in elNames) {
                         val target = map.getOrPut(en) { EsElem(el.tagName, en, extra, order++) }
@@ -379,21 +398,17 @@ object EsThemeParser {
                             if (children(p).isNotEmpty()) continue // elementos filhos (container/stackpanel) não são suportados
                             val value = resolve(p.textContent ?: "")
                             if (p.tagName == "path" || p.tagName.endsWith("Path")) {
-                                val file = resolveFile(value, base)
-                                if (p.tagName == "path") { if (file != null) target.paths.add(file.absolutePath) }
-                                else if (file != null) target.props[p.tagName] = file.absolutePath
+                                val entry = if (value.isBlank() || value.contains("\${")) null else find(join(base, value)) ?: find(join(prefix, value))
+                                if (p.tagName == "path") { if (entry != null) target.paths.add(0, entry) }
+                                else if (entry != null) {
+                                    // fontes: extrai já (são poucas) para o Android abrir pelo arquivo
+                                    EsThemeStore.asset(zipFile, entry)?.let { target.props[p.tagName] = it.absolutePath }
+                                }
                             } else target.props[p.tagName] = value
                         }
                     }
                 }
             }
-        }
-
-        fun resolveFile(value: String, base: File): File? {
-            if (value.isBlank() || value.contains("\${")) return null
-            val v = value.removePrefix("./")
-            val candidates = listOf(File(base, v), File(dir, v), File(value))
-            return candidates.firstOrNull { it.exists() && it.isFile }
         }
     }
 }

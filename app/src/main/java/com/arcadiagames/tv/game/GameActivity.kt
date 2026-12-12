@@ -280,7 +280,11 @@ class GameActivity : ComponentActivity() {
                     }
                     Toast.makeText(this@GameActivity, "20 fichas inseridas. Aperte Options (Start) para começar.", Toast.LENGTH_LONG).show()
                 }
-                GameMenuActivity.ACTION_QUIT -> finish()
+                GameMenuActivity.ACTION_QUIT -> {
+                    GameSettings.launchOk(this@GameActivity)
+                    com.arcadiagames.tv.data.CrashLog.gameOk(this@GameActivity)
+                    finish()
+                }
                 else -> when {
                     action.startsWith("speed:") -> {
                         speed = action.removePrefix("speed:").toIntOrNull() ?: 1

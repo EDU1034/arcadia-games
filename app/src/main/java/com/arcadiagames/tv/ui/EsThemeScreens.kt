@@ -26,6 +26,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -145,6 +146,7 @@ private fun bindGameText(name: String, g: Game?, state: AppState): String? = whe
 /** Desenha todos os elementos de uma view do tema. [special] desenha textlist/carousel. */
 @Composable
 private fun EsCanvas(
+    zip: File,
     elems: Collection<EsElem>,
     state: AppState,
     game: Game?,
@@ -161,20 +163,25 @@ private fun EsCanvas(
         for (e in elems.sortedWith(compareBy({ defaultZ(it) }, { it.order }))) {
             if (!e.visible(::bind)) continue
             when (e.type) {
-                "image" -> {
-                    val file: File? = when (e.name) {
+                "image" -> key(e.name) {
+                    val gameFile: File? = when (e.name) {
                         "md_image", "md_thumbnail", "md_fanart", "md_boxart", "md_box", "md_titleshot" -> game?.cover
                         "md_marquee", "md_wheel" -> game?.logo
-                        "logo" -> e.paths.firstOrNull { File(it).exists() }?.let { File(it) } ?: systemLogo
-                        else -> e.paths.firstOrNull { File(it).exists() }?.let { File(it) }
+                        else -> null
                     }
+                    val entry = if (e.name.startsWith("md_")) null else e.paths.firstOrNull()
+                    // imagem do tema: tirada do zip do HD em segundo plano
+                    val themeFile by produceState<File?>(null, zip, entry) {
+                        value = entry?.let { en -> withContext(Dispatchers.IO) { EsThemeStore.asset(zip, en) } }
+                    }
+                    val file: File? = gameFile ?: themeFile ?: (if (e.name == "logo") systemLogo else null)
                     val color = esColor(e.props["color"])
                     if (file == null) {
                         if (color != null && color.alpha > 0f && e.name.contains("background", true)) {
                             val r = e.rect(W, H, defSize = 1f to 1f)
                             Box(Modifier.offset(r.x, r.y).size(r.w, r.h).background(color))
                         }
-                        continue
+                        return@key
                     }
                     val r = e.rect(W, H, defSize = if (e.name.contains("background", true)) 1f to 1f else 0.2f to 0.2f)
                     val tint = color?.takeIf { it != Color.White && it.alpha > 0f }
@@ -247,7 +254,7 @@ private fun rememberEsModel(dir: File, esSys: String, name: String): EsThemeMode
 
 @Composable
 fun EsSystemScreen(state: AppState) {
-    val dir = state.esThemeDir?.let { File(it) }?.takeIf { File(it, "theme.xml").exists() }
+    val dir = state.esThemeDir?.let { File(it) }?.takeIf { it.isFile && it.name.endsWith(".zip") }
     if (dir == null) { EsThemeStoreScreen(state); return }
     val entries = state.menuEntries()
     if (entries.isEmpty()) { HomeScreen(state); return }
@@ -280,7 +287,7 @@ fun EsSystemScreen(state: AppState) {
             },
     ) {
         if (view == null) { if (model != null) SystemCarouselScreen(state); return@Box }
-        EsCanvas(view.values.filter { it.name != "logo" }, state, null, state.library.systemLogos[e.id], e.name, games.size) { el, r ->
+        EsCanvas(dir, view.values.filter { it.name != "logo" }, state, null, state.library.systemLogos[e.id], e.name, games.size) { el, r ->
             if (el.type != "carousel") return@EsCanvas
             val vertical = (el.props["type"] ?: "horizontal").startsWith("vertical")
             val count = (el.f("maxLogoCount") ?: 3f).toInt().coerceIn(1, 9)
@@ -315,14 +322,14 @@ fun EsSystemScreen(state: AppState) {
 private fun logoFor(dir: File, en: AppState.MenuEntry): File? = runCatching {
     val esSys = EsThemeParser.esSystem(Systems.byId(en.id), en.id)
     val m = runCatching { EsThemeParser.load(dir, esSys, en.name, en.name) }.getOrNull()
-    m?.view("system")?.get("logo")?.paths?.firstOrNull { File(it).exists() }?.let { File(it) } ?: en.logo
+    m?.view("system")?.get("logo")?.paths?.firstOrNull()?.let { EsThemeStore.asset(dir, it) } ?: en.logo
 }.getOrNull()
 
 // ---------------------------------------------------------------- lista de jogos do tema
 
 @Composable
 fun EsGamesScreen(state: AppState, systemId: String) {
-    val dir = state.esThemeDir?.let { File(it) }?.takeIf { File(it, "theme.xml").exists() }
+    val dir = state.esThemeDir?.let { File(it) }?.takeIf { it.isFile && it.name.endsWith(".zip") }
     if (dir == null) { ListGamesScreen(state, systemId); return }
     val games = remember(systemId, state.library, state.favorites, state.statsVersion) { state.gamesFor(systemId) }
     if (games.isEmpty()) { CenterMessage("Nenhum jogo aqui ainda", "Volte e escolha outro console."); return }
@@ -358,7 +365,7 @@ fun EsGamesScreen(state: AppState, systemId: String) {
     ) {
         if (view == null) { if (model != null) ListGamesScreen(state, systemId); return@Box }
         LaunchedEffect(g.id, g.cover) { if (g.cover == null) state.requestCover(g) }
-        EsCanvas(view.values, state, g, entry?.logo, entry?.name ?: "", games.size) { el, r ->
+        EsCanvas(dir, view.values, state, g, entry?.logo, entry?.name ?: "", games.size) { el, r ->
             if (el.type != "textlist") return@EsCanvas
             val fs = (el.f("fontSize") ?: 0.03f).coerceIn(0.005f, 0.2f)
             val line = (el.f("lineSpacing") ?: 1.5f).coerceIn(0.8f, 3f)
@@ -396,6 +403,7 @@ fun EsThemeStoreScreen(state: AppState) {
     LaunchedEffect(Unit) { delay(120); runCatching { first.requestFocus() } }
     val dl = state.esDownload
     var focusedIdx by remember { mutableIntStateOf(0) }
+    val where by produceState("…", state.esVersion) { value = withContext(Dispatchers.IO) { runCatching { EsThemeStore.locationLabel }.getOrDefault("") } }
     // Quais temas já estão baixados: lido em segundo plano (o HD pode ser lento).
     val installedMap by produceState(emptyMap<String, File>(), state.esVersion) {
         value = withContext(Dispatchers.IO) {
@@ -407,7 +415,7 @@ fun EsThemeStoreScreen(state: AppState) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 40.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("Temas do Batocera", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold)
-                Text("${EsThemeStore.ALL.size} temas · A baixa e usa · Y apaga · salvos na pasta do HyperSpin no HD", color = Color(0xFFB4B4C4), fontSize = 13.sp)
+                Text("${EsThemeStore.ALL.size} temas · A baixa e usa · Y apaga · os temas ficam $where", color = if (where.contains("memória")) Color(0xFFFFB86B) else Color(0xFFB4B4C4), fontSize = 13.sp)
             }
             if (dl != null) Text("Baixando ${dl.first}: ${(dl.second * 100).toInt()}%", color = ArcadiaColors.AccentLight, fontSize = 15.sp, fontWeight = FontWeight.Bold)
         }

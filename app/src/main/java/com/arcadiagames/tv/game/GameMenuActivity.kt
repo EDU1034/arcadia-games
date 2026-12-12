@@ -169,7 +169,12 @@ private fun PauseMenu(title: String, systemId: String, slots: Array<String>, spe
                     ScreenSize.entries.forEach { sz ->
                         OptionRow(sz.label, sz.hint, selected = sz == curS) { GameSettings.setSize(context, systemId, sz); refresh++; changed = true }
                     }
-                    Text("A resolução interna dos jogos 3D (N64, PS1, PSP, Dreamcast) já fica no máximo do aparelho.", color = ArcadiaColors.TextMuted, fontSize = 12.sp)
+                    Spacer(Modifier.height(6.dp))
+                    Text("Qualidade do quadro (tela cheia)", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    val curQ = remember(refresh) { GameSettings.hqLevel(context) }
+                    OptionRow("Normal (Full HD)", "Mais leve e estável", selected = curQ <= 1) { GameSettings.setHqLevel(context, 1); refresh++; changed = true }
+                    OptionRow("Ultra HD (2x)", "Mais nítido; se algum jogo fechar, o app volta sozinho para o Normal", selected = curQ >= 2) { GameSettings.setHqLevel(context, 2); refresh++; changed = true }
+                    Text("A qualidade e o tamanho valem quando o jogo abrir de novo.", color = ArcadiaColors.TextMuted, fontSize = 12.sp)
                     ActionButton("← Voltar", primary = true) { page = MenuPage.MAIN }
                 }
                 MenuPage.SAVES -> {
