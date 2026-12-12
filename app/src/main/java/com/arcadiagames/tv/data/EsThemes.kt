@@ -227,6 +227,69 @@ class EsElem(val type: String, val name: String, val extra: Boolean, val order: 
     val props = LinkedHashMap<String, String>()
     /** Imagens: caminho dentro do zip do tema. */
     val paths = ArrayList<String>()
+    /** Animações (storyboards do Batocera), por evento: open, activate, activateNext... */
+    val storyboards = LinkedHashMap<String, EsStoryboard>()
+
+    /** Cópia com outras propriedades (usada para mexer a posição durante a animação). */
+    fun withProps(change: Map<String, String>): EsElem = EsElem(type, name, extra, order).also {
+        it.props.putAll(props); it.props.putAll(change); it.paths.addAll(paths); it.storyboards.putAll(storyboards)
+    }
+}
+
+/** Uma animação de uma propriedade (opacity, scale, rotation, x, y, pos). Tempos em ms. */
+class EsAnim(val prop: String, val from: String?, val to: String, val begin: Long, val duration: Long, val mode: String, val forever: Boolean)
+
+class EsStoryboard(val event: String, val forever: Boolean, val repeatAt: Long, val anims: List<EsAnim>) {
+    /** Quanto tempo dura uma volta inteira. */
+    val length: Long = anims.maxOfOrNull { it.begin + it.duration } ?: 0L
+    val endless: Boolean get() = forever || anims.any { it.forever }
+}
+
+/** Calcula os valores das animações num instante. */
+object EsAnimator {
+    fun ease(mode: String, p: Float): Float {
+        val x = p.coerceIn(0f, 1f)
+        return when (mode.lowercase()) {
+            "easein" -> x * x * x
+            "easeout" -> 1f - (1f - x) * (1f - x) * (1f - x)
+            "easeinout" -> if (x < 0.5f) 4f * x * x * x else 1f - (-2f * x + 2f).let { it * it * it } / 2f
+            "bump" -> kotlin.math.sin(x * Math.PI).toFloat()
+            else -> x
+        }
+    }
+
+    private fun nums(s: String?): List<Float>? = s?.trim()?.split(Regex("[\\s,]+"))?.mapNotNull { it.toFloatOrNull() }?.takeIf { it.isNotEmpty() }
+
+    /**
+     * Valores animados no tempo [t] (ms desde o evento), a partir dos valores parados [base].
+     * Chaves: opacity, scale, rotation, x, y. Só devolve o que a animação mexe.
+     */
+    fun values(sb: EsStoryboard, tRaw: Long, base: Map<String, Float>): Map<String, Float> {
+        var t = tRaw
+        if (sb.forever && sb.length > 0 && t > sb.length) t = sb.repeatAt + (t - sb.length) % (sb.length - sb.repeatAt).coerceAtLeast(1)
+        val out = HashMap<String, Float>()
+        val byProp = sb.anims.groupBy { it.prop }
+        for ((prop, list) in byProp) {
+            val keys = if (prop == "pos") listOf("x", "y") else listOf(prop)
+            for ((ki, key) in keys.withIndex()) {
+                var v = base[key] ?: continue
+                var touched = false
+                for ((ai, a) in list.sortedBy { it.begin }.withIndex()) {
+                    val from = nums(a.from)?.getOrNull(ki)
+                    val to = nums(a.to)?.getOrNull(ki) ?: continue
+                    var tt = t
+                    if (a.forever && a.duration > 0 && tt > a.begin) tt = a.begin + (tt - a.begin) % a.duration
+                    if (tt < a.begin) { if (ai == 0 && from != null) { v = from; touched = true }; break }
+                    val p = if (a.duration <= 0) 1f else ((tt - a.begin).toFloat() / a.duration)
+                    val start = from ?: v
+                    v = start + (to - start) * ease(a.mode, p)
+                    touched = true
+                }
+                if (touched) out[key] = v
+            }
+        }
+        return out
+    }
 }
 
 /** Tema carregado para um sistema: views -> elementos. [zip] = arquivo do tema. */
@@ -348,6 +411,7 @@ object EsThemeParser {
 
         fun load(): EsThemeModel {
             vars["themePath"] = "/" + prefix
+            vars["region"] = "us"
             val start = find(join(prefix, "$sys/theme.xml")) ?: find(join(prefix, "theme.xml"))
             if (start != null) processFile(start)
             return EsThemeModel(zipFile, views, inherits, defaultView)
@@ -415,6 +479,7 @@ object EsThemeParser {
                         val opts = children(c).filter { it.tagName == "include" }
                         val chosen = opts.firstOrNull { it.hasAttribute("if") && EsExpr.truth(resolve(it.getAttribute("if")), vars) }
                             ?: opts.firstOrNull { it.getAttribute("name").contains("16-9") || it.getAttribute("name").contains("16_9") }
+                            ?: opts.firstOrNull { it.getAttribute("name").lowercase().let { n -> n == "intheme" || n == "default" || n == "defaut" } }
                             ?: opts.firstOrNull()
                         if (chosen != null) {
                             subsets[name] = chosen.getAttribute("name")
@@ -434,6 +499,38 @@ object EsThemeParser {
             }
         }
 
+        /** Valores do sistema usados nos caminhos: {system:theme}, {system:name}... */
+        fun placeholders(s: String): String = s
+            .replace("{system:theme}", "\"$sys\"").replace("{system:name}", "\"${vars["system.name"]}\"")
+            .replace("{system:fullName}", "\"${vars["system.fullName"]}\"")
+
+        /** Caminho de imagem dentro do zip: aceita firstfile(...), "a" + {system:theme} + "b" e caminhos simples. */
+        fun pathEntry(raw: String, base: String): String? {
+            val value = raw.trim()
+            if (value.isBlank() || value.contains("\${")) return null
+            if (value.contains("{game:")) return null            // depende do jogo: não dá para resolver aqui
+            fun exists(path: String): String? = find(join(base, path)) ?: find(join(prefix, path))
+            val isExpr = value.contains("firstfile(", true) || value.contains('"') || value.startsWith("(")
+            if (!isExpr) return exists(placeholders(value).replace("\"", ""))
+            val result = EsPathExpr(placeholders(value)) { p -> exists(p) != null }.eval() ?: return null
+            return exists(result)
+        }
+
+        fun readStoryboard(sb: Element): EsStoryboard? {
+            val anims = children(sb).filter { it.tagName == "animation" && ok(it) }.mapNotNull { a ->
+                val prop = a.getAttribute("property").trim().takeIf { it in setOf("opacity", "scale", "rotation", "x", "y", "pos") } ?: return@mapNotNull null
+                val to = resolve(a.getAttribute("to")).takeIf { it.isNotBlank() && !it.contains("\${") } ?: return@mapNotNull null
+                EsAnim(
+                    prop, resolve(a.getAttribute("from")).takeIf { it.isNotBlank() && !it.contains("\${") }, to,
+                    a.getAttribute("begin").toLongOrNull() ?: 0L, a.getAttribute("duration").toLongOrNull() ?: 0L,
+                    a.getAttribute("mode").ifBlank { "linear" }, a.getAttribute("repeat") == "forever",
+                )
+            }
+            if (anims.isEmpty()) return null
+            return EsStoryboard(sb.getAttribute("event").ifBlank { "open" }, sb.getAttribute("repeat") == "forever",
+                sb.getAttribute("repeatAt").toLongOrNull() ?: 0L, anims)
+        }
+
         fun processView(v: Element, base: String) {
             val vnames = v.getAttribute("name").split(',').map { it.trim() }.filter { it.isNotEmpty() }
             for (el in children(v)) {
@@ -446,10 +543,11 @@ object EsThemeParser {
                         val target = map.getOrPut(en) { EsElem(el.tagName, en, extra, order++) }
                         for (p in children(el)) {
                             if (!ok(p)) continue
-                            if (children(p).isNotEmpty()) continue // elementos filhos (container/stackpanel) não são suportados
+                            if (p.tagName == "storyboard") { readStoryboard(p)?.let { target.storyboards[it.event] = it }; continue }
+                            if (children(p).isNotEmpty()) continue // elementos filhos (container/stackpanel) ainda não
                             val value = resolve(p.textContent ?: "")
                             if (p.tagName == "path" || p.tagName.endsWith("Path")) {
-                                val entry = if (value.isBlank() || value.contains("\${")) null else find(join(base, value)) ?: find(join(prefix, value))
+                                val entry = pathEntry(value, base)
                                 if (p.tagName == "path") { if (entry != null) target.paths.add(0, entry) }
                                 else if (entry != null) {
                                     // fontes: extrai já (são poucas) para o Android abrir pelo arquivo
@@ -461,6 +559,58 @@ object EsThemeParser {
                 }
             }
         }
+    }
+}
+
+/** Expressões de caminho do Batocera: "a" + "b", firstfile("x","y"), stem("..."), parênteses. */
+class EsPathExpr(private val src: String, private val exists: (String) -> Boolean) {
+    private var i = 0
+    fun eval(): String? = runCatching { val v = expr(); v?.trim()?.takeIf { it.isNotEmpty() } }.getOrNull()
+
+    private fun ws() { while (i < src.length && src[i].isWhitespace()) i++ }
+    private fun expr(): String? {
+        var acc = term() ?: return null
+        while (true) {
+            ws()
+            if (i < src.length && src[i] == '+') { i++; acc += term() ?: return null } else break
+        }
+        return acc
+    }
+    private fun term(): String? {
+        ws()
+        if (i >= src.length) return null
+        val c = src[i]
+        if (c == '"' || c == '\'') {
+            val end = src.indexOf(c, i + 1).takeIf { it > 0 } ?: return null
+            val s = src.substring(i + 1, end); i = end + 1; return s
+        }
+        if (c == '(') { i++; val v = expr(); ws(); if (i < src.length && src[i] == ')') i++; return v }
+        val start = i
+        while (i < src.length && (src[i].isLetterOrDigit() || src[i] == '_')) i++
+        val name = src.substring(start, i).lowercase()
+        ws()
+        if (name.isNotEmpty() && i < src.length && src[i] == '(') {
+            i++
+            val args = ArrayList<String>()
+            while (true) {
+                ws(); if (i < src.length && src[i] == ')') { i++; break }
+                args.add(expr() ?: "")
+                ws(); if (i < src.length && src[i] == ',') { i++; continue }
+                if (i < src.length && src[i] == ')') { i++; break }
+                if (i >= src.length) break
+            }
+            return when (name) {
+                "firstfile" -> args.firstOrNull { it.isNotBlank() && exists(it) } ?: ""
+                "stem" -> args.firstOrNull()?.substringAfterLast('/')?.substringBeforeLast('.') ?: ""
+                "lower" -> args.firstOrNull()?.lowercase() ?: ""
+                "upper" -> args.firstOrNull()?.uppercase() ?: ""
+                "exists" -> if (args.firstOrNull()?.let(exists) == true) "true" else "false"
+                else -> args.firstOrNull() ?: ""
+            }
+        }
+        // texto solto até o próximo + , )
+        while (i < src.length && src[i] != '+' && src[i] != ',' && src[i] != ')') i++
+        return src.substring(start, i).trim()
     }
 }
 
