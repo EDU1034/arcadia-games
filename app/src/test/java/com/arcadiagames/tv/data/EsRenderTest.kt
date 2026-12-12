@@ -36,7 +36,7 @@ import java.io.File
  */
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [34], qualifiers = "w960dp-h540dp-mdpi")
+@Config(sdk = [34], qualifiers = "w960dp-h540dp")
 class EsRenderTest {
     @get:Rule val compose = createComposeRule()
 
