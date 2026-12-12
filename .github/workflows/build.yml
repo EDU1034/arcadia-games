@@ -65,9 +65,16 @@ jobs:
             curl -sL -o $n.zip https://codeload.github.com/$r/zip/HEAD || true
             ls -la $n.zip
           done
+      - name: Baixar o Android do Robolectric
+        run: |
+          mkdir -p /tmp/robo
+          curl -sL --retry 8 --retry-delay 15 --retry-all-errors -o /tmp/robo/android-all-instrumented-14-robolectric-10818077-i7.jar \
+            https://repo1.maven.org/maven2/org/robolectric/android-all-instrumented/14-robolectric-10818077-i7/android-all-instrumented-14-robolectric-10818077-i7.jar
+          ls -la /tmp/robo
       - name: Testar leitor de temas
         env:
           ES_THEMES_DIR: /tmp/temas
+          ROBO_DIR: /tmp/robo
         run: gradle :app:testDebugUnitTest --tests '*EsThemeTest*' --tests '*EsRenderTest*' -i 2>&1 | grep -E "^(########|==|   |foto|FALHOU|.*FAILED|.*Exception)" | head -400
       - uses: actions/upload-artifact@v4
         if: always()

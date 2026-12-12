@@ -75,6 +75,10 @@ android {
                 it.systemProperty("roborazzi.test.record", "true")
                 it.maxHeapSize = "3g"
                 System.getenv("ES_THEMES_DIR")?.let { d -> it.environment("ES_THEMES_DIR", d) }
+                System.getenv("ROBO_DIR")?.let { d ->
+                    it.systemProperty("robolectric.offline", "true")
+                    it.systemProperty("robolectric.dependency.dir", d)
+                }
             }
         }
     }
