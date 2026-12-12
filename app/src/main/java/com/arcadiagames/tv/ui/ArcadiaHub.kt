@@ -80,8 +80,8 @@ import kotlin.math.abs
 
 private val Gold = Color(0xFFD6B46E)
 /** Largura da coluna da roleta e do painel da esquerda. */
-private val WheelW = 250.dp
-private val PanelW = 332.dp
+private val WheelW = 232.dp
+private val PanelW = 316.dp
 private val PanelColor = Color(0xFF08080C)
 
 data class HubItem(val key: String, val logo: File?, val label: String)
@@ -269,12 +269,13 @@ private fun HubLayout(
 
         // 4b) Vídeo do jogo com som, numa moldura própria entre o painel e a roleta (não fica embaixo da roleta)
         val rowsH = 150.dp
-        val vx = PanelW + 8.dp
-        val vTop = 22.dp
-        val vMaxW = maxWidth - WheelW - vx - 10.dp
-        val vMaxH = maxHeight - rowsH - vTop - 10.dp
+        val vx = PanelW + 6.dp
+        val vTop = 18.dp
+        val vMaxW = maxWidth - WheelW - vx - 8.dp
+        val vMaxH = maxHeight - rowsH - vTop - 6.dp
+        // Ocupa a largura toda e desce até a fileira (o vídeo dá um zoom leve para preencher sem distorcer).
         val vw = minOf(vMaxW, vMaxH * (4f / 3f))
-        val vh = vw * 0.75f
+        val vh = minOf(vMaxH, vw * 0.9f)
         if (vw > 120.dp && (shown.video != null || shown.cover != null)) {
             Box(
                 Modifier.offset(x = vx + (vMaxW - vw) / 2, y = vTop).size(vw, vh)
@@ -444,8 +445,8 @@ private fun HubWheel(items: List<HubItem>, index: Int, accent: Color, counter: S
     val n = items.size
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val cy = maxHeight * 0.42f
-        val capsuleW = 228.dp
-        val capsuleH = 96.dp
+        val capsuleW = 214.dp
+        val capsuleH = 92.dp
         // Itens vizinhos (desenhados primeiro, por trás da cápsula)
         for (off in -5..5) {
             if (off == 0 || n == 0) continue
@@ -454,8 +455,8 @@ private fun HubWheel(items: List<HubItem>, index: Int, accent: Color, counter: S
             val item = items[((index + off) % n + n) % n]
             val extra = if (o > 0) 44.dp else (-22).dp
             val y = cy + 62.dp * o + extra
-            val w = 128.dp
-            val h = 42.dp
+            val w = 120.dp
+            val h = 40.dp
             val x = (WheelW - w) / 2 + (o * o * 4f).dp
             Box(
                 Modifier.offset(x = x, y = y - h / 2).size(w, h)
