@@ -115,7 +115,7 @@ object EsThemeStore {
     /** Onde ficam as imagens do tema em uso (só as que aparecem na tela). */
     @Volatile var cacheDir: File? = null
 
-    private val internalRoot: File get() = File(ArcadiaPaths.root, "esthemes")
+    private val internalRoot: File get() = File(ArcadiaPaths.root, "temas-batocera")
 
     private fun writable(d: File): Boolean = runCatching {
         d.mkdirs(); val t = File(d, ".teste"); t.writeText("ok"); t.delete(); true
@@ -128,16 +128,17 @@ object EsThemeStore {
     val root: File get() {
         cachedRoot?.let { return it }
         val hs = hyperSpinRoot
-        val r = hs?.let { File(it, "Arcadia/temas-batocera") }?.takeIf { writable(it) }
-            ?: hs?.let { h -> appUsbDirs.firstOrNull { it.absolutePath.startsWith(volumeOf(h) + "/") } }?.let { File(it, "temas-batocera") }?.takeIf { writable(it) }
+        // A pasta do Arcadia já fica no HD (ao lado do HyperSpin): os temas vão junto.
+        val r = internalRoot.takeIf { ArcadiaPaths.onExternal && writable(it) }
+            ?: hs?.let { File(it, "Arcadia/temas-batocera") }?.takeIf { writable(it) }
             ?: appUsbDirs.map { File(it, "temas-batocera") }.firstOrNull { writable(it) }
             ?: internalRoot
-        if (hs != null || r != internalRoot) cachedRoot = r
+        cachedRoot = r
         return r
     }
 
-    val onHd: Boolean get() = root != internalRoot
-    val locationLabel: String get() = if (onHd) "no HD externo (${root.absolutePath.substringAfter("/storage/").substringBefore("/")})" else "na memória do Shield (o Android não deixou gravar no HD)"
+    val onHd: Boolean get() = !root.absolutePath.startsWith("/storage/emulated")
+    val locationLabel: String get() = if (onHd) "no HD externo (${root.absolutePath})" else "na memória do Shield (o Android não deixou gravar no HD)"
 
     private fun bases(): List<File> = (listOf(root, internalRoot) + appUsbDirs.map { File(it, "temas-batocera") } +
         listOfNotNull(hyperSpinRoot?.let { File(it, "Arcadia/temas-batocera") })).distinct()
@@ -152,7 +153,7 @@ object EsThemeStore {
         try { downloadTo(root, e, onProgress) }
         catch (t: Throwable) {
             val failed = root
-            if (failed == internalRoot) throw t
+            if (failed == internalRoot || !onHd) throw t
             File(failed, e.folder + ".zip.part").delete()
             cachedRoot = internalRoot
             downloadTo(internalRoot, e, onProgress)   // HD recusou: guarda no aparelho

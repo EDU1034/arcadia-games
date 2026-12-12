@@ -45,6 +45,8 @@ class MainActivity : ComponentActivity() {
             getExternalFilesDirs(null).filterNotNull().filter { !it.absolutePath.startsWith("/storage/emulated") }
         }.getOrDefault(emptyList())
         state = AppState(this, lifecycleScope)
+        // Tudo do Arcadia fica no HD: leva o que estava na memória interna (uma vez, em segundo plano).
+        Thread { runCatching { com.arcadiagames.tv.data.ArcadiaPaths.moveInternalToExternal() } }.start()
         checkCrash()
         state.hasPermission = hasStorageAccess()
         val filter = IntentFilter().apply {

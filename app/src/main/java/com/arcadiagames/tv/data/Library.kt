@@ -51,9 +51,59 @@ data class Library(
     }
 }
 
-/** Pastas do Arcadia na memória do aparelho (ou do pen drive configurado no futuro). */
+/**
+ * Pasta do Arcadia (capas, vídeos, temas, saves, bios). Fica no HD externo, ao lado do HyperSpin,
+ * para não usar a memória do Shield. Só usa a memória interna se não houver HD/pendrive ligado.
+ */
 object ArcadiaPaths {
-    val root: File get() = File(Environment.getExternalStorageDirectory(), "Arcadia")
+    /** Pasta antiga, na memória interna. */
+    val internal: File get() = File(Environment.getExternalStorageDirectory(), "Arcadia")
+
+    @Volatile private var resolved: File? = null
+    val root: File get() = resolved ?: resolve().also { resolved = it }
+
+    /** true = está no HD externo. */
+    val onExternal: Boolean get() = root.absolutePath != internal.absolutePath
+
+    private fun writable(d: File): Boolean = runCatching {
+        d.mkdirs(); val t = File(d, ".arcadia_teste"); t.writeText("ok"); t.delete(); d.isDirectory
+    }.getOrDefault(false)
+
+    private fun resolve(): File {
+        val vols = (File("/storage").listFiles() ?: emptyArray()).filter {
+            it.isDirectory && it.canRead() && it.name != "emulated" && it.name != "self"
+        }
+        // primeiro o HD que tem o HyperSpin
+        val sorted = vols.sortedByDescending { v -> v.list()?.any { it.contains("hyperspin", true) } == true }
+        for (v in sorted) {
+            val candidates = listOf(File(v, "Arcadia"), File(v, "Android/data/com.arcadiagames.tv/files/Arcadia"))
+            candidates.firstOrNull { writable(it) }?.let { return it }
+        }
+        return internal
+    }
+
+    /** Leva para o HD o que ficou na pasta Arcadia da memória interna (uma vez) e libera a memória. */
+    fun moveInternalToExternal() {
+        val src = internal; val dst = root
+        if (!onExternal || !src.isDirectory) return
+        fun move(from: File, to: File) {
+            if (from.isDirectory) {
+                to.mkdirs()
+                from.listFiles()?.forEach { move(it, File(to, it.name)) }
+                runCatching { from.delete() }
+            } else {
+                runCatching {
+                    if (!to.exists()) { to.parentFile?.mkdirs(); from.copyTo(to) }
+                    if (to.exists() && to.length() == from.length()) from.delete()
+                }
+            }
+        }
+        src.listFiles()?.forEach { child ->
+            if (child.name == "esthemes") child.deleteRecursively()   // temas antigos (pela metade): baixa de novo no HD
+            else move(child, File(dst, child.name))
+        }
+        runCatching { src.delete() }
+    }
     fun roms(system: GameSystem) = File(root, "roms/${system.id}")
     fun media(system: GameSystem) = File(root, "media/${system.id}")
     val bios: File get() = File(root, "bios")

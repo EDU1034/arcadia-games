@@ -578,7 +578,9 @@ fun SettingsScreen(state: AppState) {
                 }
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    "Arcadia Games ${com.arcadiagames.tv.BuildConfig.VERSION_NAME} · software livre (GPL-3.0)\n" +
+                    "Pasta do Arcadia: ${com.arcadiagames.tv.data.ArcadiaPaths.root.absolutePath}" +
+                        (if (com.arcadiagames.tv.data.ArcadiaPaths.onExternal) " (HD externo)" else " (memória do Shield — ligue o HD)") + "\n" +
+                        "Arcadia Games ${com.arcadiagames.tv.BuildConfig.VERSION_NAME} · software livre (GPL-3.0)\n" +
                         "Emuladores: LibretroDroid e LemuroidCores · Dados: Arcade Database, LaunchBox e libretro-thumbnails",
                     color = ArcadiaColors.TextMuted, fontSize = 13.sp, lineHeight = 19.sp,
                 )
