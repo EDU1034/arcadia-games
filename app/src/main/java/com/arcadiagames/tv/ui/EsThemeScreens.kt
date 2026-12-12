@@ -87,7 +87,9 @@ private fun esColor(s: String?): Color? {
 private val fontCache = HashMap<String, FontFamily?>()
 private fun esFont(path: String?): FontFamily? {
     if (path == null) return null
-    return fontCache.getOrPut(path) { runCatching { FontFamily(Font(File(path))) }.getOrNull() }
+    return fontCache.getOrPut(path) {
+        runCatching { FontFamily(androidx.compose.ui.text.font.Typeface(android.graphics.Typeface.createFromFile(path))) }.getOrNull()
+    }
 }
 
 private data class EsRect(val x: Dp, val y: Dp, val w: Dp, val h: Dp, val fit: Boolean)
@@ -101,7 +103,11 @@ private fun EsElem.rect(W: Dp, H: Dp, defPos: Pair<Float, Float> = 0f to 0f, def
     if (size.second == 0f && size.first > 0f) { size = size.first to (size.first * 0.6f * W.value / H.value); fit = true }
     val origin = f2("origin") ?: (0f to 0f)
     val w = W * size.first; val h = H * size.second
-    return EsRect(W * pos.first - w * origin.first, H * pos.second - h * origin.second, w, h, fit)
+    val ww = if (w.value.isFinite() && w.value > 0f) w.coerceAtMost(W * 2) else 0.dp
+    val hh = if (h.value.isFinite() && h.value > 0f) h.coerceAtMost(H * 2) else 0.dp
+    val x = (W * pos.first - ww * origin.first).let { if (it.value.isFinite()) it else 0.dp }
+    val y = (H * pos.second - hh * origin.second).let { if (it.value.isFinite()) it else 0.dp }
+    return EsRect(x, y, ww, hh, fit)
 }
 
 private fun EsElem.visible(bind: (String) -> String): Boolean {
@@ -198,10 +204,10 @@ private fun EsCanvas(
                         ?: continue
                     if (raw.isBlank()) continue
                     val r = e.rect(W, H, defSize = 0.3f to 0.05f)
-                    val fs = (e.f("fontSize") ?: 0.035f) * H.value
+                    val fs = ((e.f("fontSize") ?: 0.035f).coerceIn(0.005f, 0.3f)) * H.value
                     val align = when (e.props["alignment"] ?: e.props["horizontalAlignment"]) { "center" -> TextAlign.Center; "right" -> TextAlign.End; else -> TextAlign.Start }
                     val up = e.props["forceUppercase"].let { it == "true" || it == "1" }
-                    val line = e.f("lineSpacing") ?: 1.3f
+                    val line = (e.f("lineSpacing") ?: 1.3f).coerceIn(0.8f, 3f)
                     val multi = e.name == "md_description" || r.h.value > fs * 2.2f
                     val bg = esColor(e.props["backgroundColor"])
                     Box(
@@ -252,6 +258,7 @@ fun EsSystemScreen(state: AppState) {
     val games = remember(e.id, state.library, state.favorites) { state.gamesFor(e.id) }
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { delay(60); runCatching { focus.requestFocus() } }
+    LaunchedEffect(Unit) { state.esGuard(true); delay(8000); state.esGuard(false) }
     fun set(i: Int) { index = ((i % entries.size) + entries.size) % entries.size; state.hsMenuIndex = index }
     val view = model?.view("system")
     // Logos de todos os consoles lidos em segundo plano (ler o tema na tela travava o app).
@@ -326,6 +333,7 @@ fun EsGamesScreen(state: AppState, systemId: String) {
     val g = games[index.coerceIn(0, games.lastIndex)]
     val focus = remember { FocusRequester() }
     LaunchedEffect(systemId) { delay(60); runCatching { focus.requestFocus() } }
+    LaunchedEffect(systemId) { state.esGuard(true); delay(8000); state.esGuard(false) }
     fun set(i: Int) { index = i.coerceIn(0, games.lastIndex); state.hsGameIndex[systemId] = index }
     val view = model?.let { if (games.any { it.video != null }) it.view("video", "detailed", "basic") else it.view("detailed", "video", "basic") }
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = (index - 4).coerceAtLeast(0))
@@ -352,8 +360,8 @@ fun EsGamesScreen(state: AppState, systemId: String) {
         LaunchedEffect(g.id, g.cover) { if (g.cover == null) state.requestCover(g) }
         EsCanvas(view.values, state, g, entry?.logo, entry?.name ?: "", games.size) { el, r ->
             if (el.type != "textlist") return@EsCanvas
-            val fs = (el.f("fontSize") ?: 0.03f)
-            val line = el.f("lineSpacing") ?: 1.5f
+            val fs = (el.f("fontSize") ?: 0.03f).coerceIn(0.005f, 0.2f)
+            val line = (el.f("lineSpacing") ?: 1.5f).coerceIn(0.8f, 3f)
             val font = esFont(el.props["fontPath"])
             val primary = esColor(el.props["primaryColor"]) ?: Color(0xFFDDDDDD)
             val selColor = esColor(el.props["selectedColor"]) ?: Color.White

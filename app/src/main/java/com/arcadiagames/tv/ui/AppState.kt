@@ -73,9 +73,19 @@ class AppState(private val context: Context, private val scope: CoroutineScope) 
     /** Estilo da interface: roleta e temas do HyperSpin, ou streaming (estilo Netflix). */
     /** Tema escolhido em Configurações → Tema. */
     var uiTheme by mutableStateOf(
-        UiTheme.from(uiPrefs.getString("ui_theme", null), if (uiPrefs.getBoolean("hub_style", true)) UiTheme.ARCADIA else UiTheme.STREAMING)
+        UiTheme.from(uiPrefs.getString("ui_theme", null), if (uiPrefs.getBoolean("hub_style", true)) UiTheme.ARCADIA else UiTheme.STREAMING).let { t ->
+            // O tema do Batocera fechou o app na última vez: abre no tema Arcadia para não ficar preso.
+            if (t == UiTheme.ES && uiPrefs.getBoolean("es_guard", false)) {
+                uiPrefs.edit().putString("ui_theme", UiTheme.ARCADIA.name).putBoolean("es_guard", false).putBoolean("es_failed", true).apply()
+                UiTheme.ARCADIA
+            } else t
+        }
     )
         private set
+
+    /** Marca/desmarca a proteção enquanto o tema do Batocera abre. */
+    fun esGuard(on: Boolean) = uiPrefs.edit().putBoolean("es_guard", on).commit()
+    fun takeEsFailed(): Boolean = uiPrefs.getBoolean("es_failed", false).also { if (it) uiPrefs.edit().remove("es_failed").apply() }
 
     fun changeTheme(t: UiTheme) {
         uiTheme = t
