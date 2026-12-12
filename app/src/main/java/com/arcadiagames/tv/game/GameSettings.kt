@@ -48,6 +48,15 @@ enum class PadAction(val keyCode: Int, val label: String, val role: String) {
 object GameSettings {
     private fun prefs(c: Context) = c.getSharedPreferences("game_settings", 0)
 
+    /** Emuladores de arcade que dá para trocar por jogo (cada um aceita romsets diferentes). */
+    val ARCADE_CORES = listOf("fbneo", "mame2003_plus", "mame2010")
+    fun coreLabel(core: String) = when (core) {
+        "fbneo" -> "FinalBurn Neo"; "mame2003_plus" -> "MAME 2003-Plus"; "mame2010" -> "MAME 2010 (0.139)"; else -> core
+    }
+    /** Emulador escolhido para um jogo de arcade (ou null = o padrão do console). */
+    fun coreFor(c: Context, gamePath: String): String? = prefs(c).getString("core:$gamePath", null)
+    fun setCoreFor(c: Context, gamePath: String, core: String) = prefs(c).edit().putString("core:$gamePath", core).commit()
+
     /**
      * Proteção: marca o filtro antes de abrir o jogo e desmarca quando aparece a primeira imagem.
      * Se o app fechou no meio (filtro não funciona no aparelho), na próxima vez volta para o filtro simples.

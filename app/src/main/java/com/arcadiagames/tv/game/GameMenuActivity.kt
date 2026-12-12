@@ -57,9 +57,10 @@ class GameMenuActivity : ComponentActivity() {
         val slots = intent.getStringArrayExtra(EXTRA_SLOTS) ?: arrayOf("vazio", "vazio", "vazio", "vazio")
         val speed = intent.getIntExtra(EXTRA_SPEED, 1)
         val canRewind = intent.getBooleanExtra(EXTRA_REWIND, false)
+        val core = intent.getStringExtra(EXTRA_CORE)
         setContent {
             ArcadiaTheme {
-                PauseMenu(title, systemId, slots, speed, canRewind) { action ->
+                PauseMenu(title, systemId, slots, speed, canRewind, core) { action ->
                     setResult(Activity.RESULT_OK, Intent().putExtra(EXTRA_ACTION, action))
                     finish()
                 }
@@ -81,6 +82,8 @@ class GameMenuActivity : ComponentActivity() {
         const val EXTRA_SLOTS = "slots"
         const val EXTRA_SPEED = "speed"
         const val EXTRA_REWIND = "can_rewind"
+        const val EXTRA_CORE = "arcade_core"
+        const val ACTION_CORE = "switch_core"
         const val ACTION_APPLY = "apply"
         const val EXTRA_ACTION = "action"
         const val ACTION_CONTINUE = "continue"
@@ -94,7 +97,7 @@ class GameMenuActivity : ComponentActivity() {
 private enum class MenuPage { MAIN, VIDEO, CONTROLS, SAVES }
 
 @Composable
-private fun PauseMenu(title: String, systemId: String, slots: Array<String>, speed: Int, canRewind: Boolean, onAction: (String) -> Unit) {
+private fun PauseMenu(title: String, systemId: String, slots: Array<String>, speed: Int, canRewind: Boolean, core: String?, onAction: (String) -> Unit) {
     val context = LocalContext.current
     var page by remember { mutableStateOf(MenuPage.MAIN) }
     var changed by remember { mutableStateOf(false) }
@@ -138,6 +141,10 @@ private fun PauseMenu(title: String, systemId: String, slots: Array<String>, spe
                         val next = when (speed) { 1 -> 2; 2 -> 4; else -> 1 }
                         ActionButton("⏩  Acelerar: ${if (speed > 1) "${speed}x" else "não"}") { onAction("speed:$next") }
                         if (canRewind) ActionButton("⏪  Voltar 10 s") { onAction(GameMenuActivity.ACTION_REWIND) }
+                    }
+                    if (core != null) {
+                        ActionButton("🕹  Emulador: ${GameSettings.coreLabel(core)} — trocar") { onAction(GameMenuActivity.ACTION_CORE) }
+                        Text("Se o jogo não abrir ou mostrar \"ROM missing\", troque o emulador.", color = ArcadiaColors.TextMuted, fontSize = 12.sp)
                     }
                     ActionButton("💾  Slots de save (4)") { page = MenuPage.SAVES }
                     ActionButton("🖥  Imagem e resolução") { page = MenuPage.VIDEO }

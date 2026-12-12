@@ -71,7 +71,7 @@ class GameActivity : ComponentActivity() {
         hideSystemBars()
         window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
-        val system = intent.getStringExtra(EXTRA_SYSTEM)?.let { id ->
+        val baseSystem = intent.getStringExtra(EXTRA_SYSTEM)?.let { id ->
             Systems.byId(id) ?: intent.getStringExtra(EXTRA_CORE)?.let { core ->
                 GameSystem(id, intent.getStringExtra(EXTRA_TITLE).orEmpty(), "", 0, "", emptySet(), core, 0xFF000000,
                     extractZip = false, buildbot = intent.getBooleanExtra(EXTRA_BUILDBOT, false))
@@ -79,6 +79,11 @@ class GameActivity : ComponentActivity() {
         }
         val gamePath = intent.getStringExtra(EXTRA_GAME_PATH)
         val originalPath = intent.getStringExtra(EXTRA_ORIGINAL_PATH) ?: gamePath
+        // Arcade: o jogador pode ter escolhido outro emulador para este jogo (romsets diferentes).
+        val chosen = if (baseSystem != null && originalPath != null && baseSystem.core in GameSettings.ARCADE_CORES)
+            GameSettings.coreFor(this, originalPath)?.takeIf { it != baseSystem.core } else null
+        val system = if (chosen != null) baseSystem!!.copy(core = chosen, buildbot = chosen != "fbneo") else baseSystem
+        launchPath = originalPath; launchGamePath = gamePath
         if (system == null || gamePath == null || originalPath == null) {
             finish()
             return
@@ -88,6 +93,7 @@ class GameActivity : ComponentActivity() {
         systemId = system.id
         controlMap = GameSettings.controlMap(this)
         val coreFile = CoreManager(this).coreFile(system)
+        currentCore = system.core
         com.arcadiagames.tv.data.CrashLog.markGame(
             this, "${intent.getStringExtra(EXTRA_TITLE).orEmpty()} — console: ${system.name} — núcleo: ${coreFile.name} — arquivo: ${File(originalPath).name}",
         )
@@ -186,6 +192,7 @@ class GameActivity : ComponentActivity() {
                 .putExtra(GameMenuActivity.EXTRA_SLOTS, Array(4) { saves.slotLabel(it + 1) })
                 .putExtra(GameMenuActivity.EXTRA_SPEED, speed)
                 .putExtra(GameMenuActivity.EXTRA_REWIND, rewindEnabled && rewind.isNotEmpty())
+                .putExtra(GameMenuActivity.EXTRA_CORE, if (currentCore in GameSettings.ARCADE_CORES) currentCore else null)
         )
     }
 
@@ -259,6 +266,7 @@ class GameActivity : ComponentActivity() {
                 }
                 GameMenuActivity.ACTION_RESET -> view.reset()
                 GameMenuActivity.ACTION_REWIND -> rewindSeconds(10)
+                GameMenuActivity.ACTION_CORE -> switchCore()
                 GameMenuActivity.ACTION_APPLY -> applySettings()
                 GameMenuActivity.ACTION_COIN -> {
                     applySettings()
@@ -312,6 +320,27 @@ class GameActivity : ComponentActivity() {
     }
 
     private val shortPressDown = HashMap<Int, Long>()
+    private var launchPath: String? = null
+    private var launchGamePath: String? = null
+    private var currentCore: String = ""
+
+    /** Troca o emulador de arcade deste jogo e abre de novo (baixa o emulador se precisar). */
+    private fun switchCore() {
+        val orig = launchPath ?: return; val gp = launchGamePath ?: return
+        val i = GameSettings.ARCADE_CORES.indexOf(currentCore)
+        val next = GameSettings.ARCADE_CORES[(i + 1) % GameSettings.ARCADE_CORES.size]
+        val base = Systems.byId(systemId) ?: GameSystem(systemId, "", "", 0, "", emptySet(), next, 0xFF000000, extractZip = false)
+        val sys = base.copy(core = next, buildbot = next != "fbneo")
+        Toast.makeText(this, "Trocando para ${GameSettings.coreLabel(next)}…", Toast.LENGTH_LONG).show()
+        lifecycleScope.launch {
+            val ok = runCatching { CoreManager(this@GameActivity).download(sys) {} }.isSuccess
+            if (!ok) { Toast.makeText(this@GameActivity, "Não foi possível baixar o ${GameSettings.coreLabel(next)}", Toast.LENGTH_LONG).show(); return@launch }
+            GameSettings.setCoreFor(this@GameActivity, orig, next)
+            GameSettings.launchOk(this@GameActivity)
+            start(this@GameActivity, systemId, gp, orig, intent.getStringExtra(EXTRA_TITLE).orEmpty())
+            finish()
+        }
+    }
 
     override fun dispatchKeyEvent(original: KeyEvent): Boolean {
         // Botões trocados no menu de controle (o resto segue o padrão do PS4).
