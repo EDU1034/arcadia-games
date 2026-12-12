@@ -337,6 +337,14 @@ class GameActivity : ComponentActivity() {
     }
 
     private val shortPressDown = HashMap<Int, Long>()
+
+    /** Se o botão veio de um aparelho que não é controle de jogo, refaz o evento como se viesse do controle conectado. */
+    private fun asGamepad(e: KeyEvent): KeyEvent {
+        if ((e.device?.controllerNumber ?: 0) > 0) return e
+        val pad = android.view.InputDevice.getDeviceIds().firstOrNull { (android.view.InputDevice.getDevice(it)?.controllerNumber ?: 0) > 0 } ?: return e
+        return KeyEvent(e.downTime, e.eventTime, e.action, e.keyCode, e.repeatCount, e.metaState, pad, e.scanCode, e.flags,
+            android.view.InputDevice.SOURCE_GAMEPAD)
+    }
     private var coining = false
 
     /** 20 fichas de uma vez. Ficha = Select do RetroPad (no MAME/Neo Geo é o botão de crédito). */
@@ -416,21 +424,19 @@ class GameActivity : ComponentActivity() {
         }
 
         val view = retroView ?: return super.dispatchKeyEvent(event)
-        // Start/Select: vão direto para o emulador, no jogador certo.
-        // O emulador só aceita botão de "controle de jogo"; no Shield o Options do PS4 pode chegar por um
-        // aparelho que não conta como controle (aí o Start era ignorado). E o toque é segurado 150 ms,
-        // porque jogo de console lê o botão quadro a quadro e não via um toque rápido demais.
+        // Start/Select: o emulador só aceita botão vindo de um "controle de jogo". No Shield o Options do PS4
+        // pode chegar por outro aparelho (não conta como controle) — aí trocamos pelo controle conectado,
+        // pelo caminho normal do emulador (o mesmo dos outros botões). E segura o toque 150 ms (jogo de console
+        // lê o botão quadro a quadro).
         if (code == KeyEvent.KEYCODE_BUTTON_START || code == KeyEvent.KEYCODE_BUTTON_SELECT) {
-            val port = ((original.device?.controllerNumber ?: 0) - 1).coerceIn(0, 3)
+            val ev = asGamepad(event)
             if (down) {
-                if (event.repeatCount == 0) {
-                    shortPressDown[code] = android.os.SystemClock.uptimeMillis()
-                    view.sendKeyEvent(KeyEvent.ACTION_DOWN, code, port)
-                }
+                if (event.repeatCount == 0) shortPressDown[code] = android.os.SystemClock.uptimeMillis()
+                view.onKeyDown(code, ev)
             } else {
                 val held = android.os.SystemClock.uptimeMillis() - (shortPressDown[code] ?: 0L)
                 val wait = (150 - held).coerceAtLeast(0)
-                window.decorView.postDelayed({ retroView?.sendKeyEvent(KeyEvent.ACTION_UP, code, port) }, wait)
+                if (wait == 0L) view.onKeyUp(code, ev) else window.decorView.postDelayed({ retroView?.onKeyUp(code, ev) }, wait)
             }
             return true
         }

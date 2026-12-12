@@ -78,8 +78,12 @@ jobs:
           ES_THEMES_DIR: /tmp/temas
           ROBO_DIR: /tmp/robo
         run: gradle :app:testDebugUnitTest --tests '*EsThemeTest*' --tests '*EsRenderTest*' -i 2>&1 | grep -E "^(########|==|   |foto|FALHOU|.*FAILED|.*Exception)" | head -400
-      - uses: actions/upload-artifact@v4
+      - name: Guardar fotos no ramo "fotos"
         if: always()
-        with:
-          name: fotos-dos-temas
-          path: app/build/shots
+        run: |
+          [ -d app/build/shots ] || exit 0
+          mkdir -p /tmp/f && cp app/build/shots/*.png /tmp/f/ 2>/dev/null || true
+          cd /tmp/f && git init -q && git checkout -q -b fotos
+          git config user.name "CI" && git config user.email "ci@users.noreply.github.com"
+          git add . && git commit -qm "fotos dos temas" || exit 0
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" fotos
