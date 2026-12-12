@@ -245,16 +245,16 @@ private fun HubLayout(
 
         // 2) Painel da esquerda que se funde com o tema
         Row(Modifier.fillMaxHeight()) {
-            Box(Modifier.width(330.dp).fillMaxHeight().background(PanelColor.copy(alpha = 0.94f)))
+            Box(Modifier.width(372.dp).fillMaxHeight().background(PanelColor.copy(alpha = 0.97f)))
             Box(
-                Modifier.width(260.dp).fillMaxHeight().background(
-                    Brush.horizontalGradient(listOf(PanelColor.copy(alpha = 0.94f), Color.Transparent)),
+                Modifier.width(120.dp).fillMaxHeight().background(
+                    Brush.horizontalGradient(listOf(PanelColor.copy(alpha = 0.97f), Color.Transparent)),
                 ),
             )
         }
         // 3) Degradê embaixo para as fileiras
         Box(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(250.dp).background(
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(190.dp).background(
                 Brush.verticalGradient(listOf(Color.Transparent, Color(0xF5060609))),
             ),
         )
@@ -265,10 +265,11 @@ private fun HubLayout(
         }
 
         // 4b) Vídeo do jogo com som, numa moldura própria entre o painel e a roleta (não fica embaixo da roleta)
-        val vx = 352.dp
-        val vTop = 34.dp
-        val vMaxW = maxWidth - 300.dp - vx - 22.dp
-        val vMaxH = maxHeight - 262.dp - vTop
+        val rowsH = 150.dp
+        val vx = 386.dp
+        val vTop = 30.dp
+        val vMaxW = maxWidth - 300.dp - vx - 20.dp
+        val vMaxH = maxHeight - rowsH - vTop - 14.dp
         val vw = minOf(vMaxW, vMaxH * (4f / 3f))
         val vh = vw * 0.75f
         if (vw > 120.dp && (shown.video != null || shown.cover != null)) {
@@ -280,7 +281,7 @@ private fun HubLayout(
                     .clip(RoundedCornerShape(16.dp)),
             ) {
                 val video = shown.video
-                if (video != null) {
+                if (video != null && wheelFocused) {
                     VideoPreview(video, Modifier.fillMaxSize(), sound = true)
                 } else {
                     AsyncImage(shown.cover, shown.title, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
@@ -288,33 +289,35 @@ private fun HubLayout(
             }
         }
 
-        // 5) Painel de informações
-        Column(Modifier.padding(start = 40.dp, top = 26.dp).width(300.dp)) {
-            ArcadiaLogo(height = 42.dp)
-            Spacer(Modifier.height(12.dp))
+        // 5) Painel de informações (altura fixa acima das fileiras: nada fica por cima de nada)
+        Column(Modifier.padding(start = 36.dp, top = 22.dp).width(316.dp).height(maxHeight - rowsH - 30.dp)) {
+            ArcadiaLogo(height = 34.dp)
+            Spacer(Modifier.height(10.dp))
             if (systemLogo != null) {
-                AsyncImage(systemLogo, systemName, contentScale = ContentScale.Fit, alignment = Alignment.CenterStart, modifier = Modifier.height(32.dp).width(150.dp))
+                AsyncImage(systemLogo, systemName, contentScale = ContentScale.Fit, alignment = Alignment.CenterStart, modifier = Modifier.height(28.dp).width(150.dp))
             } else if (systemName != null) {
-                Text(systemName.uppercase(), color = Gold, fontSize = 12.sp, letterSpacing = 2.sp)
+                Text(systemName.uppercase(), color = Gold, fontSize = 12.sp, letterSpacing = 2.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(12.dp))
             Text(if (wheelFocused) "EM DESTAQUE" else "SUGESTÃO", color = ArcadiaColors.AccentLight, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+            Spacer(Modifier.height(2.dp))
+            Text(
+                titleOverride ?: shown.title, color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold,
+                maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 28.sp,
+            )
             Spacer(Modifier.height(4.dp))
             Text(
-                titleOverride ?: shown.title, color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold,
-                maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 32.sp,
-            )
-            Spacer(Modifier.height(6.dp))
-            Text(
                 metaOverride ?: listOfNotNull(shown.year, shown.genre, shown.developer, shown.players?.let { "$it jog." }).joinToString(" · "),
-                color = Color(0xFFCDCDD7), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                color = Color(0xFFCDCDD7), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(10.dp))
+            Text(
+                cleanSynopsis(descOverride ?: shown.description)
+                    ?: "Sinopse ainda não baixada. Ela é buscada sozinha em segundo plano; em Configurações, \"Buscar o que falta\" força a busca.",
+                color = Color(0xFFDCDCE4), fontSize = 13.sp, lineHeight = 19.sp, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false).clip(RoundedCornerShape(0.dp)),
             )
             Spacer(Modifier.height(12.dp))
-            Text(
-                descOverride ?: shown.description ?: "Sinopse ainda não baixada. Em Configurações, use \"Buscar o que falta\" para trazer sinopse, capa e vídeo.",
-                color = Color(0xFFDCDCE4), fontSize = 14.sp, lineHeight = 21.sp, maxLines = 7, overflow = TextOverflow.Ellipsis,
-            )
-            Spacer(Modifier.height(16.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 ActionButton("▶  $playLabel", primary = true) { onPlay(false) }
                 if (hasSave && titleOverride == null) ActionButton("↺ Do início") { onPlay(true) }
@@ -323,7 +326,7 @@ private fun HubLayout(
 
         // 6) Fileiras estilo streaming
         Column(
-            Modifier.align(Alignment.BottomStart).padding(bottom = 18.dp).width(maxWidth - 300.dp)
+            Modifier.align(Alignment.BottomStart).padding(bottom = 12.dp).width(maxWidth - 300.dp)
                 .onPreviewKeyEvent { e ->
                     if (e.type == KeyEventType.KeyDown && (e.key == Key.Back || e.key == Key.ButtonB)) {
                         onRowsLeft(); runCatching { wheelFocus.requestFocus() }; true
@@ -331,10 +334,12 @@ private fun HubLayout(
                 },
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            for ((title, games) in rows.take(2)) {
+            if (rows.isNotEmpty()) {
+                val title = rows.joinToString("  ·  ") { it.first }
+                val games = rows.flatMap { it.second }.distinctBy { it.id }
                 Column {
-                    Text(title, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 42.dp))
-                    LazyRow(contentPadding = PaddingValues(horizontal = 42.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(title, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 36.dp))
+                    LazyRow(contentPadding = PaddingValues(horizontal = 36.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         itemsIndexed(games, key = { _, g -> g.id }) { _, g ->
                             RowCard(g, onFocused = { onRowFocus(g) }, onClick = { onRowPlay(g) })
                         }
@@ -383,9 +388,16 @@ private fun HubLayout(
 @Composable
 private fun RowCard(game: Game, onFocused: () -> Unit, onClick: () -> Unit) {
     val hasSave = remember(game.id) { SaveStore(game.system, game.file).hasState() }
-    Column(Modifier.width(118.dp)) {
-        FocusBox(Modifier.width(118.dp).height(88.dp), onFocused = onFocused, onClick = onClick) {
-            GameArt(game, Modifier.fillMaxSize())
+    var focused by remember { mutableStateOf(false) }
+    Column(Modifier.width(128.dp)) {
+        FocusBox(
+            Modifier.width(128.dp).height(96.dp).onFocusChanged { focused = it.isFocused || it.hasFocus },
+            onFocused = onFocused, onClick = onClick,
+        ) {
+            val video = game.video
+            // Selecionado: toca o vídeo do jogo (com som) no lugar da capa.
+            if (focused && video != null) VideoPreview(video, Modifier.fillMaxSize(), sound = true)
+            else GameArt(game, Modifier.fillMaxSize())
         }
         if (hasSave) {
             Box(Modifier.padding(top = 3.dp).fillMaxWidth().height(3.dp).background(Color(0x55FFFFFF))) {
@@ -393,6 +405,18 @@ private fun RowCard(game: Game, onFocused: () -> Unit, onClick: () -> Unit) {
             }
         }
     }
+}
+
+/** Sinopse num parágrafo corrido: tira quebras de linha e espaços sobrando que embolam o texto. */
+private fun cleanSynopsis(raw: String?): String? {
+    if (raw.isNullOrBlank()) return null
+    return raw.replace("\r", "")
+        .replace(Regex("<[^>]+>"), " ")
+        .replace(Regex("\\s*\\n\\s*\\n\\s*"), "\n")
+        .lines().joinToString("\n") { it.replace(Regex("\\s+"), " ").trim() }
+        .replace(Regex("(?<=[^.!?:])\n"), " ")
+        .trim()
+        .takeIf { it.isNotEmpty() }
 }
 
 // ---------------------------------------------------------------- roleta nova
