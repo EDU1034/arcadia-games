@@ -361,6 +361,34 @@ class AppState(private val context: Context, private val scope: CoroutineScope) 
         refreshNow()
     }
 
+    private val coverQueue = kotlinx.coroutines.channels.Channel<Game>(kotlinx.coroutines.channels.Channel.UNLIMITED)
+    private val coverRequested = java.util.Collections.synchronizedSet(HashSet<String>())
+    private var coverWorker: Job? = null
+
+    /** Busca na hora a capa de um jogo que aparece nas fileiras (fliperama: flyer; consoles: libretro). */
+    fun requestCover(game: Game) {
+        if (game.cover != null || !coverRequested.add(game.id)) return
+        coverQueue.trySend(game)
+        if (coverWorker == null) coverWorker = scope.launch {
+            var got = 0
+            while (true) {
+                val g = kotlinx.coroutines.withTimeoutOrNull(1500) { coverQueue.receive() }
+                if (g == null) {
+                    if (got > 0) { refreshMedia(); got = 0 }
+                    val next = coverQueue.receive()
+                    coverQueue.trySend(next)
+                    continue
+                }
+                val ok = withContext(Dispatchers.IO) {
+                    runCatching {
+                        if (ArcadeDb.supports(g)) ArcadeDb.fetch(g) else if (Thumbnails.supports(g.system)) Thumbnails.fetchCover(g) else false
+                    }.getOrDefault(false)
+                }
+                if (ok) got++
+            }
+        }
+    }
+
     /** Aplica as capas, vídeos e sinopses baixados sem varrer o HD de novo. */
     private fun refreshMedia() {
         scope.launch {

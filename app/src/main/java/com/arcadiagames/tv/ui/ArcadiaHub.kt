@@ -139,6 +139,7 @@ fun HubGamesScreen(state: AppState, systemId: String) {
         onRowFocus = { preview = it },
         onRowsLeft = { preview = null },
         onRowPlay = { state.play(it) },
+        onNeedCover = { state.requestCover(it) },
     )
 }
 
@@ -186,6 +187,7 @@ fun HubMenuScreen(state: AppState) {
         onRowsLeft = { preview = null },
         onRowPlay = { state.play(it) },
         playLabel = if (preview == null) "Abrir" else "Jogar",
+        onNeedCover = { state.requestCover(it) },
     )
 }
 
@@ -214,6 +216,7 @@ private fun HubLayout(
     metaOverride: String? = null,
     descOverride: String? = null,
     playLabel: String = "Jogar",
+    onNeedCover: (Game) -> Unit = {},
 ) {
     val wheelFocus = remember { FocusRequester() }
     var wheelFocused by remember { mutableStateOf(true) }
@@ -346,7 +349,7 @@ private fun HubLayout(
                     Text(title, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 36.dp))
                     LazyRow(contentPadding = PaddingValues(horizontal = 36.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         itemsIndexed(games, key = { _, g -> g.id }) { _, g ->
-                            RowCard(g, onFocused = { onRowFocus(g) }, onClick = { onRowPlay(g) })
+                            RowCard(g, onFocused = { onRowFocus(g) }, onClick = { onRowPlay(g) }, onNeedCover = onNeedCover)
                         }
                     }
                 }
@@ -391,8 +394,10 @@ private fun HubLayout(
 }
 
 @Composable
-private fun RowCard(game: Game, onFocused: () -> Unit, onClick: () -> Unit) {
+private fun RowCard(game: Game, onFocused: () -> Unit, onClick: () -> Unit, onNeedCover: (Game) -> Unit = {}) {
     val hasSave = remember(game.id) { SaveStore(game.system, game.file).hasState() }
+    // Sem capa ainda: pede para buscar agora (a fileira sempre mostra a capa do jogo).
+    LaunchedEffect(game.id, game.cover) { if (game.cover == null) onNeedCover(game) }
     var focused by remember { mutableStateOf(false) }
     Column(Modifier.width(128.dp)) {
         FocusBox(
@@ -402,6 +407,9 @@ private fun RowCard(game: Game, onFocused: () -> Unit, onClick: () -> Unit) {
             val video = game.video
             // Selecionado e sem tema próprio: toca o vídeo no card (com tema, o vídeo aparece na moldura grande).
             if (focused && video != null && !hasOwnTheme(game)) VideoPreview(video, Modifier.fillMaxSize(), sound = true)
+            else if (game.cover != null) Box(Modifier.fillMaxSize().background(Color(0xFF101018))) {
+                AsyncImage(game.cover, game.title, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
+            }
             else GameArt(game, Modifier.fillMaxSize())
         }
         if (hasSave) {
