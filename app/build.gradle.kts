@@ -12,8 +12,10 @@ android {
         applicationId = "com.arcadiagames.tv"
         minSdk = 23
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.2.0"
+        // Número da versão cresce a cada build do GitHub: o Android instala por cima, sem desinstalar.
+        val run = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toIntOrNull() ?: 1
+        versionCode = 100 + run
+        versionName = "0.3.$run"
 
         // Chave de desenvolvedor do ScreenScraper: vem dos segredos do GitHub (nunca fica no código).
         fun secret(name: String) = (System.getenv(name) ?: "").replace("\\", "\\\\").replace("\"", "\\\"")
@@ -21,10 +23,23 @@ android {
         buildConfigField("String", "SS_DEVPASSWORD", "\"${secret("SS_DEVPASSWORD")}\"")
     }
 
+    // Assinatura fixa do Arcadia: todas as versões têm a mesma chave, então atualizam por cima.
+    signingConfigs {
+        create("arcadia") {
+            storeFile = file("arcadia.keystore")
+            storePassword = "arcadia2026"
+            keyAlias = "arcadia"
+            keyPassword = "arcadia2026"
+        }
+    }
+
     buildTypes {
+        debug {
+            signingConfig = signingConfigs.getByName("arcadia")
+        }
         release {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("arcadia")
         }
     }
 
