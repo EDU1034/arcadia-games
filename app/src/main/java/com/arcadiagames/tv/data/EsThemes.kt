@@ -164,7 +164,7 @@ object EsThemeStore {
         }
     }
 
-    private val badChars = Regex("[:*?\"<>|\\]")
+    private val badChars = Regex("[:*?\"<>|\\\\]")
 
     private fun downloadTo(root: File, e: Entry, onProgressRaw: (Float) -> Unit): File {
         var last = -1
