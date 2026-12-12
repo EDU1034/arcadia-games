@@ -83,7 +83,7 @@ object HyperSpinScanner {
         val found = mutableListOf<File>()
         fun check(dir: File, depth: Int) {
             if (depth > 2) return
-            val children = dir.listFiles()?.filter { it.isDirectory && !it.name.startsWith(".") } ?: return
+            val children = names(dir).filter { !it.startsWith(".") && !it.contains('.') }.map { File(dir, it) }.filter { it.isDirectory }
             val names = children.map { it.name.lowercase() }.toSet()
             if (dir.name.contains("hyperspin", ignoreCase = true) && "media" in names) {
                 found.add(dir)
@@ -96,15 +96,17 @@ object HyperSpinScanner {
     }
 
     fun scan(volume: File): Result {
+        resetCache()
         val roots = findRoots(volume)
         if (roots.isEmpty()) return Result(emptyMap(), emptyMap(), emptyMap(), emptySet(), emptyList())
 
         val games = HashMap<String, MutableList<Game>>()
         val unsupported = linkedSetOf<String>()
         val extraSystems = linkedMapOf<String, GameSystem>()
-        val mediaCache = HashMap<String, Map<String, File>>()
-        val folderCache = HashMap<String, List<File>>()
+        val mediaCache = java.util.concurrent.ConcurrentHashMap<String, Map<String, File>>()
+        val folderCache = java.util.concurrent.ConcurrentHashMap<String, List<File>>()
         val hsToId = HashMap<String, String>()
+        val lock = Any()
 
         // Índice (nome do arquivo em minúsculas, sem extensão) de uma pasta de mídia, juntando todas as raízes.
         fun mediaIndex(system: String, sub: String, exts: Set<String>): Map<String, File> =
@@ -114,10 +116,11 @@ object HyperSpinScanner {
                     val dir = childIgnoreCase(childIgnoreCase(root, "Media") ?: continue, system)?.let { s ->
                         sub.split('/').fold(s as File?) { acc, part -> acc?.let { childIgnoreCase(it, part) } }
                     } ?: continue
-                    dir.listFiles()?.forEach { f ->
-                        if (f.isFile && !f.name.startsWith(".") && f.extension.lowercase() in exts) {
-                            map.putIfAbsentCompat(f.nameWithoutExtension.lowercase(), f)
-                        }
+                    for (name in names(dir)) {
+                        if (name.startsWith(".")) continue
+                        val dot = name.lastIndexOf('.')
+                        if (dot <= 0 || name.substring(dot + 1).lowercase() !in exts) continue
+                        map.putIfAbsentCompat(name.substring(0, dot).lowercase(), File(dir, name))
                     }
                 }
                 map
@@ -128,13 +131,13 @@ object HyperSpinScanner {
         val names = linkedMapOf<String, String>()
         for (root in roots) {
             for (sub in listOf("Roms", "Databases")) {
-                childIgnoreCase(root, sub)?.listFiles()
-                    ?.filter { it.isDirectory && !it.name.startsWith(".") && !it.name.equals("Main Menu", true) }
-                    ?.forEach { if (!names.containsKey(it.name.lowercase())) names[it.name.lowercase()] = it.name }
+                val dir = childIgnoreCase(root, sub) ?: continue
+                names(dir).filter { !it.startsWith(".") && !it.equals("Main Menu", true) && !it.contains('.') }
+                    .forEach { if (!names.containsKey(it.lowercase())) names[it.lowercase()] = it }
             }
         }
 
-        for (hsName in names.values) {
+        fun processSystem(hsName: String) {
             val ini = roots.firstNotNullOfOrNull { r ->
                 childIgnoreCase(r, "Settings_Android")?.let { childIgnoreCase(it, "$hsName.ini") }
             }?.let { ExternalLauncher.readIni(it) }
@@ -149,28 +152,28 @@ object HyperSpinScanner {
             val launcher: ExternalLauncher? = if (embedded != null || builtIn != null) null else iniLauncher
             val romDir = resolveRomDir(roots, hsName, ini?.romPath)
             if (builtIn == null && embedded == null && launcher == null) {
-                if (romDir != null && hasAnyFile(romDir)) unsupported.add(hsName)
-                continue
+                if (romDir != null && hasAnyFile(romDir)) synchronized(lock) { unsupported.add(hsName) }
+                return
             }
-            if (romDir == null) continue
+            if (romDir == null) return
 
             val db = roots.firstNotNullOfOrNull { r ->
                 childIgnoreCase(r, "Databases")?.let { childIgnoreCase(it, hsName) }
                     ?.let { childIgnoreCase(it, "$hsName.xml") }?.takeIf { it.exists() }
             }?.let { parseDatabase(it) }.orEmpty()
 
-            val system = builtIn ?: extraSystems.getOrPut(slug(hsName)) { dynamicSystem(hsName, ini, embedded) }
-            hsToId[hsName.lowercase()] = system.id
+            val system = builtIn ?: synchronized(lock) { extraSystems.getOrPut(slug(hsName)) { dynamicSystem(hsName, ini, embedded) } }
+            synchronized(lock) { hsToId[hsName.lowercase()] = system.id }
             val extensions = (if (builtIn == null) system.extensions else emptySet())
                 .ifEmpty { builtIn?.extensions ?: DEFAULT_EXT }
             val arcade = embedded?.core == "mame2010" || iniLauncher?.isMame4droid == true
 
             val ownFolder = roots.any { r ->
                 childIgnoreCase(r, "Roms")?.let { childIgnoreCase(it, hsName) }?.let { own ->
-                    romDir.canonicalPath.startsWith(own.canonicalPath)
+                    romDir.absolutePath.startsWith(own.absolutePath)
                 } == true
             }
-            val all = folderCache.getOrPut(romDir.canonicalPath + "|" + extensions.sorted().joinToString()) {
+            val all = folderCache.getOrPut(romDir.absolutePath + "|" + extensions.sorted().joinToString()) {
                 collectRoms(romDir, extensions, filterBios = builtIn != null)
             }
             // Pasta compartilhada (Classics, SNK Neo Geo) ou arcade: só os jogos listados na base de dados,
@@ -178,7 +181,7 @@ object HyperSpinScanner {
             val files = if (db.isNotEmpty() && (!ownFolder || arcade)) {
                 all.filter { it.nameWithoutExtension.lowercase() in db }
             } else all
-            if (files.isEmpty()) continue
+            if (files.isEmpty()) return
 
             // Coleções que usam os jogos do MAME também usam as mídias dele quando não têm as próprias.
             val mediaNames = listOf(hsName) + (if (arcade && !hsName.equals("MAME", true)) listOf("MAME") else emptyList())
@@ -194,12 +197,13 @@ object HyperSpinScanner {
             val fallbackThemes = if (mediaNames.size > 1) mediaIndex("MAME", "Themes", setOf("zip")) else emptyMap()
             val defaultTheme = themes["default"] ?: fallbackThemes["default"]
 
+            val out = ArrayList<Game>(files.size)
             for (file in files) {
                 val key = file.nameWithoutExtension.lowercase()
                 val entry = db[key]
                 val title = entry?.title?.let { LibraryScanner.cleanTitle(it) }
                     ?: LibraryScanner.cleanTitle(file.nameWithoutExtension)
-                games.getOrPut(system.id) { mutableListOf() }.add(
+                out.add(
                     Game(
                         system = system,
                         file = file,
@@ -217,6 +221,15 @@ object HyperSpinScanner {
                     )
                 )
             }
+            synchronized(lock) { games.getOrPut(system.id) { mutableListOf() }.addAll(out) }
+        }
+
+        // Os sistemas são lidos em paralelo: no HD/pen drive isso é bem mais rápido do que um por um.
+        val pool = java.util.concurrent.Executors.newFixedThreadPool(4)
+        try {
+            pool.invokeAll(names.values.map { n -> java.util.concurrent.Callable { runCatching { processSystem(n) } } })
+        } finally {
+            pool.shutdown()
         }
 
         // Logos e temas dos sistemas (Main Menu do HyperSpin)
@@ -231,7 +244,7 @@ object HyperSpinScanner {
             menuThemes[hsLower]?.let { systemThemes.putIfAbsentCompat(id, it) }
         }
 
-        return Result(games, systemLogos, systemThemes, unsupported, roots, extraSystems.values.toList())
+        return Result(games, systemLogos, systemThemes, unsupported, roots, extraSystems.values.sortedBy { it.name.lowercase() })
     }
 
     private val DEFAULT_EXT = setOf("zip", "7z", "iso", "cue", "chd", "cdi", "gdi", "bin", "rom")
@@ -315,14 +328,26 @@ object HyperSpinScanner {
     private fun pathIgnoreCase(root: File, rel: String): File? =
         rel.split('/').filter { it.isNotEmpty() }.fold(root as File?) { acc, part -> acc?.let { childIgnoreCase(it, part) } }
 
+    /** Nomes dentro de uma pasta (lidos uma vez só por varredura). */
+    private val listing = java.util.concurrent.ConcurrentHashMap<String, Array<String>>()
+
+    private fun names(dir: File): Array<String> =
+        listing.getOrPut(dir.absolutePath) { dir.list() ?: emptyArray() }
+
+    /** Limpa o cache de nomes (no começo de cada varredura). */
+    fun resetCache() = listing.clear()
+
     private fun collectRoms(dir: File, extensions: Set<String>, filterBios: Boolean): List<File> {
         val out = mutableListOf<File>()
         fun walk(d: File, depth: Int) {
             if (depth > 3) return
-            d.listFiles()?.forEach { f ->
-                if (f.name.startsWith(".")) return@forEach
-                if (f.isDirectory) walk(f, depth + 1)
-                else if (f.extension.lowercase() in extensions) out.add(f)
+            for (name in names(d)) {
+                if (name.startsWith(".")) continue
+                val dot = name.lastIndexOf('.')
+                val ext = if (dot > 0) name.substring(dot + 1).lowercase() else ""
+                // Só pergunta "é pasta?" para nomes sem extensão de jogo (evita consultar milhares de arquivos).
+                if (ext in extensions) out.add(File(d, name))
+                else if (ext.isEmpty() || ext.length > 4) { val f = File(d, name); if (f.isDirectory) walk(f, depth + 1) }
             }
         }
         walk(dir, 0)
@@ -337,16 +362,13 @@ object HyperSpinScanner {
     private fun hasAnyFile(dir: File): Boolean {
         fun walk(d: File, depth: Int): Boolean {
             if (depth > 3) return false
-            return d.listFiles()?.any { f -> !f.name.startsWith(".") && (f.isFile || walk(f, depth + 1)) } == true
+            return names(d).any { n -> !n.startsWith(".") && (n.contains('.') || walk(File(d, n), depth + 1)) }
         }
         return walk(dir, 0)
     }
 
-    private fun childIgnoreCase(dir: File, name: String): File? {
-        val direct = File(dir, name)
-        if (direct.exists()) return direct
-        return dir.listFiles()?.firstOrNull { it.name.equals(name, ignoreCase = true) }
-    }
+    private fun childIgnoreCase(dir: File, name: String): File? =
+        names(dir).firstOrNull { it.equals(name, ignoreCase = true) }?.let { File(dir, it) }
 
     private fun parseDatabase(file: File): Map<String, DbEntry> = runCatching {
         file.inputStream().use { input ->

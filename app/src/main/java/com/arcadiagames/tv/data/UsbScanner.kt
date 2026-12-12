@@ -73,25 +73,28 @@ object UsbScanner {
      * @return jogos encontrados, agrupados pelo id do sistema.
      */
     fun scan(volume: File, skip: List<File>): Map<String, List<Game>> {
-        val skipPaths = skip.map { canonical(it) }
+        val skipPaths = (skip.map { canonical(it) } + skip.map { it.absolutePath }).distinct()
         val romsByDir = linkedMapOf<File, MutableList<Pair<File, GameSystem>>>()
         val images = HashMap<String, File>()
         val videos = HashMap<String, File>()
 
         fun walk(dir: File, depth: Int, hint: GameSystem?) {
             if (depth > MAX_DEPTH) return
-            if (skipPaths.any { canonical(dir).startsWith(it) }) return
-            val entries = dir.listFiles() ?: return
+            val path = dir.absolutePath
+            if (skipPaths.any { path.startsWith(it) }) return
+            val entries = dir.list() ?: return
             val myHint = systemFromFolder(dir.name) ?: hint
-            for (f in entries) {
-                val name = f.name
+            for (name in entries) {
                 if (name.startsWith(".")) continue
-                if (f.isDirectory) {
-                    if (name.lowercase() !in skipDirs) walk(f, depth + 1, myHint)
+                val dot = name.lastIndexOf('.')
+                val ext = if (dot > 0) name.substring(dot + 1).lowercase() else ""
+                val f = File(dir, name)
+                // Só consulta "é pasta?" quando o nome não tem extensão conhecida (muito mais rápido no USB).
+                if (ext.isEmpty() || (ext !in imageExt && ext !in videoExt && classify(ext, myHint) == null)) {
+                    if (name.lowercase() !in skipDirs && f.isDirectory) walk(f, depth + 1, myHint)
                     continue
                 }
-                val ext = f.extension.lowercase()
-                val key = f.nameWithoutExtension.lowercase()
+                val key = name.substring(0, dot).lowercase()
                 when {
                     ext in imageExt -> {
                         val old = images[key]

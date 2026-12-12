@@ -179,9 +179,12 @@ object LibraryScanner {
         Systems.extra = extraSystems.values.toList()
         val result = linkedMapOf<String, List<Game>>()
         for (system in Systems.all) {
-            result[system.id] = found[system.id].orEmpty()
-                .distinctBy { runCatching { it.file.canonicalPath }.getOrDefault(it.file.absolutePath) }
-                .map { ScrapedMedia.fill(it) }
+            val list = found[system.id].orEmpty()
+            if (list.isEmpty()) { result[system.id] = emptyList(); continue }
+            val media = ScrapedMedia.index(system)
+            result[system.id] = list
+                .distinctBy { it.file.absolutePath }
+                .map { ScrapedMedia.fill(it, media) }
                 .sortedBy { it.title.lowercase() }
         }
         return Library(result, systemLogos, systemThemes, unsupported)

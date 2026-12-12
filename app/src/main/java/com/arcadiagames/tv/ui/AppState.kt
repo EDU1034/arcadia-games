@@ -11,6 +11,7 @@ import com.arcadiagames.tv.data.ArcadeDb
 import com.arcadiagames.tv.data.ExternalLauncher
 import com.arcadiagames.tv.data.InfoStore
 import com.arcadiagames.tv.data.LaunchBoxDb
+import com.arcadiagames.tv.data.LibraryCache
 import com.arcadiagames.tv.data.Game
 import com.arcadiagames.tv.data.Library
 import com.arcadiagames.tv.data.LibraryScanner
@@ -133,18 +134,33 @@ class AppState(private val context: Context, private val scope: CoroutineScope) 
         if (!scannedOnce) refresh() else recentIds = recent.ids()
     }
 
+    private var cacheTried = false
+
     fun refresh(reason: String? = null) {
         if (scanning) return
         scanning = true
         scope.launch {
+            // Abre na hora com a biblioteca salva; o HD é conferido em segundo plano.
+            if (!cacheTried && library.isEmpty) {
+                cacheTried = true
+                withContext(Dispatchers.IO) { LibraryCache.load(context) }?.takeIf { !it.isEmpty }?.let {
+                    library = it
+                    prepareEmulators(it)
+                }
+            }
+            val fromCache = !library.isEmpty
+            val oldSig = if (fromCache) LibraryCache.signature(library) else 0
             val lib = withContext(Dispatchers.IO) {
                 val ok = LibraryScanner.ensureFolders()
                 if (!ok) null else LibraryScanner.scan(context)
             }
             if (lib == null) {
                 showMessage("Não foi possível criar a pasta Arcadia. Verifique a permissão de arquivos.")
+            } else if (fromCache && !lib.isEmpty && LibraryCache.signature(lib) == oldSig) {
+                // Nada mudou no HD: mantém a tela como está.
             } else {
                 library = lib
+                withContext(Dispatchers.IO) { LibraryCache.save(context, lib) }
                 prepareEmulators(lib)
                 if (!autoScraped) {
                     autoScraped = true
@@ -324,7 +340,7 @@ class AppState(private val context: Context, private val scope: CoroutineScope) 
 
     private fun refreshNow() {
         scope.launch {
-            val lib = withContext(Dispatchers.IO) { LibraryScanner.scan(context) }
+            val lib = withContext(Dispatchers.IO) { LibraryScanner.scan(context).also { LibraryCache.save(context, it) } }
             library = lib
         }
     }

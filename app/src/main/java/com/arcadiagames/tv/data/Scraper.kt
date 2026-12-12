@@ -212,6 +212,33 @@ class Scraper(private val context: Context) {
 object ScrapedMedia {
     private val imageExt = listOf("png", "jpg", "jpeg", "webp")
 
+    /** Nomes das mídias já baixadas de um sistema (lidos de uma vez, sem consultar arquivo por arquivo). */
+    class MediaIndex(val covers: Map<String, File>, val videos: Map<String, File>, val info: Set<String>)
+
+    fun index(system: GameSystem): MediaIndex {
+        val media = ArcadiaPaths.media(system)
+        fun byBase(sub: String, exts: Set<String>): Map<String, File> {
+            val dir = File(media, sub)
+            val out = HashMap<String, File>()
+            dir.list()?.forEach { n ->
+                val dot = n.lastIndexOf('.')
+                if (dot > 0 && n.substring(dot + 1).lowercase() in exts && !n.endsWith(".part")) out[n.substring(0, dot)] = File(dir, n)
+            }
+            return out
+        }
+        return MediaIndex(
+            covers = byBase("covers", imageExt.toSet()),
+            videos = byBase("videos", setOf("mp4")),
+            info = byBase("info", setOf("json")).keys,
+        )
+    }
+
+    fun fill(game: Game, index: MediaIndex): Game {
+        val base = game.file.nameWithoutExtension
+        if (base !in index.info && (game.cover != null || base !in index.covers) && (game.video != null || base !in index.videos)) return game
+        return fill(game)
+    }
+
     fun fill(game: Game): Game {
         if (game.cover != null && game.video != null && game.description != null) return game
         val media = ArcadiaPaths.media(game.system)
