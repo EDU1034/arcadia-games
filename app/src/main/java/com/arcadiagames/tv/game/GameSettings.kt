@@ -149,6 +149,7 @@ object GameSettings {
 
     /** Botão físico usado para a ação neste controle (0 = nenhum). */
     fun physicalFor(c: Context, pad: Pad, a: PadAction): Int {
+        resetOnce(c)
         val p = prefs(c)
         if (p.contains(keyOf(pad, a))) return p.getInt(keyOf(pad, a), 0)
         // configuração antiga (antes dos dois controles) vale para o PS4
@@ -157,16 +158,34 @@ object GameSettings {
     }
     fun physicalFor(c: Context, a: PadAction): Int = physicalFor(c, Pad.PS4, a)
 
+    private val NEVER_REMAP = setOf(
+        KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
+        KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_HOME, KeyEvent.KEYCODE_ENTER,
+    )
+    /** Botões que não podem ser trocados (direcional e Home). */
+    fun canAssign(code: Int) = code !in NEVER_REMAP
+
     /** Botão físico -> ação, para um controle. */
     fun padMap(c: Context, pad: Pad): Map<Int, PadAction> {
+        resetOnce(c)
         val m = HashMap<Int, PadAction>()
-        PadAction.entries.forEach { a -> physicalFor(c, pad, a).takeIf { it != 0 }?.let { m[it] = a } }
+        PadAction.entries.forEach { a -> physicalFor(c, pad, a).takeIf { it != 0 && canAssign(it) }?.let { m[it] = a } }
         // No Shield o Options do PS4 pode chegar como "Menu": vira o Start, se ninguém usa esse botão.
         if (KeyEvent.KEYCODE_MENU !in m) m[KeyEvent.KEYCODE_MENU] = PadAction.OPTIONS
         return m
     }
 
+    /** Uma vez: volta os controles ao padrão (a versão anterior podia ter gravado o direcional por engano). */
+    private fun resetOnce(c: Context) {
+        val p = prefs(c)
+        if (p.getBoolean("controls_reset_v3", false)) return
+        val e = p.edit()
+        p.all.keys.filter { it.startsWith("pad_") || it.startsWith("key_") }.forEach { e.remove(it) }
+        e.putBoolean("controls_reset_v3", true).commit()
+    }
+
     fun assign(c: Context, pad: Pad, a: PadAction, physical: Int) {
+        if (!canAssign(physical)) return
         val e = prefs(c).edit()
         // O botão físico só pode fazer uma coisa: tira de outra ação que estava com ele.
         PadAction.entries.filter { it != a && physicalFor(c, pad, it) == physical }.forEach { e.putInt(keyOf(pad, it), 0) }

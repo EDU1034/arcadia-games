@@ -82,6 +82,10 @@ fun ControlsScreen(state: AppState) {
                 if (e.type == KeyEventType.KeyDown) {
                     val code = e.nativeKeyEvent.keyCode
                     if (code == KeyEvent.KEYCODE_HOME) return@onPreviewKeyEvent false
+                    // direcional e Voltar (no PS4) cancelam: não dá para trocar o direcional
+                    if (!GameSettings.canAssign(code) || (pad == Pad.PS4 && code == KeyEvent.KEYCODE_BACK)) {
+                        waiting = null; notice = "Cancelado (o direcional não pode ser trocado)."; return@onPreviewKeyEvent true
+                    }
                     GameSettings.assign(context, pad, w, code)
                     notice = "${w.label} → ${GameSettings.keyName(code, pad)}"
                     waiting = null; refresh++

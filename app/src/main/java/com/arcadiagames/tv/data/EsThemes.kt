@@ -477,7 +477,10 @@ object EsThemeParser {
                     "subset" -> {
                         val name = c.getAttribute("name")
                         val opts = children(c).filter { it.tagName == "include" }
-                        val chosen = opts.firstOrNull { it.hasAttribute("if") && EsExpr.truth(resolve(it.getAttribute("if")), vars) }
+                        val off = setOf("desactive", "disabled", "disable", "off", "none", "aucun", "no")
+                        val isWelcome = name.lowercase().let { n -> n.contains("lismoi") || n.contains("welcome") || n.contains("readme") || n.contains("splash") }
+                        val chosen = (if (isWelcome) opts.firstOrNull { it.getAttribute("name").lowercase() in off } else null)
+                            ?: opts.firstOrNull { it.hasAttribute("if") && EsExpr.truth(resolve(it.getAttribute("if")), vars) }
                             ?: opts.firstOrNull { it.getAttribute("name").contains("16-9") || it.getAttribute("name").contains("16_9") }
                             ?: opts.firstOrNull { it.getAttribute("name").lowercase().let { n -> n == "intheme" || n == "default" || n == "defaut" } }
                             ?: opts.firstOrNull()
