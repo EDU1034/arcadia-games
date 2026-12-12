@@ -161,13 +161,25 @@ class GameActivity : ComponentActivity() {
         )
     }
 
-    /** Tela cheia: estica a imagem 4:3 na largura da TV; Original: proporção do jogo. */
+    /**
+     * Tela cheia sem borrão: o emulador desenha o jogo direto num quadro 4:3 em resolução alta
+     * (2x a altura da tela, ex.: 2880x2160) e a TV reduz para a tela inteira — nada de esticar a imagem pronta.
+     * Original: quadro do tamanho da tela, jogo na proporção certa.
+     */
     private fun applyScreenSize() {
         val view = retroView ?: return
         val full = GameSettings.size(this, systemId) == ScreenSize.FULL
         view.post {
-            val ratio = if (view.height > 0) view.width.toFloat() / view.height else 16f / 9f
-            view.scaleX = if (full) (ratio / (4f / 3f)).coerceAtLeast(1f) else 1f
+            runCatching {
+                view.scaleX = 1f
+                val h = view.height
+                if (full && h > 0) {
+                    val bh = (h * 2).coerceAtMost(2160)
+                    view.holder.setFixedSize(bh * 4 / 3, bh)
+                } else {
+                    view.holder.setSizeFromLayout()
+                }
+            }
         }
     }
 
