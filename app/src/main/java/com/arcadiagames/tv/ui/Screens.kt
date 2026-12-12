@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -64,12 +65,24 @@ fun ArcadiaApp(state: AppState, onRequestPermission: () -> Unit) {
             // Só mostra "carregando" na primeira vez (sem biblioteca salva); depois abre na hora.
             !state.scannedOnce && state.library.isEmpty -> CenterMessage("Carregando sua biblioteca…", state.scanStatus ?: "Procurando jogos…")
             else -> Column(Modifier.fillMaxSize()) {
-                val hs = state.hyperSpinStyle && !state.library.isEmpty
+                val theme = if (state.library.isEmpty) UiTheme.STREAMING else state.uiTheme
+                val hs = theme != UiTheme.STREAMING
                 Box(Modifier.weight(1f)) {
                     when (val screen = state.current) {
-                        Screen.Home -> if (hs) HubMenuScreen(state) else HomeScreen(state)
-                        Screen.Systems -> if (hs) HubMenuScreen(state) else SystemsScreen(state)
-                        is Screen.System -> if (hs) HubGamesScreen(state, screen.id) else SystemScreen(state, screen.id)
+                        Screen.Home, Screen.Systems -> when (theme) {
+                            UiTheme.ARCADIA -> HubMenuScreen(state)
+                            UiTheme.ROLETA -> HsMainMenu(state)
+                            UiTheme.LISTA, UiTheme.GRADE, UiTheme.CARROSSEL -> SystemCarouselScreen(state)
+                            UiTheme.STREAMING -> if (screen == Screen.Home) HomeScreen(state) else SystemsScreen(state)
+                        }
+                        is Screen.System -> when (theme) {
+                            UiTheme.ARCADIA -> HubGamesScreen(state, screen.id)
+                            UiTheme.ROLETA -> HsSystemScreen(state, screen.id)
+                            UiTheme.LISTA -> ListGamesScreen(state, screen.id)
+                            UiTheme.GRADE -> GridGamesScreen(state, screen.id)
+                            UiTheme.CARROSSEL -> CoverFlowScreen(state, screen.id)
+                            UiTheme.STREAMING -> SystemScreen(state, screen.id)
+                        }
                         Screen.Settings -> SettingsScreen(state)
                     }
                 }
@@ -519,8 +532,9 @@ fun SettingsScreen(state: AppState) {
     val withVideo = state.library.all.count { it.video != null }
     val withDesc = state.library.all.count { it.description != null }
 
-    Column(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize().verticalScroll(androidx.compose.foundation.rememberScrollState())) {
         Header(state, Screen.Settings)
+        Box(Modifier.padding(horizontal = 56.dp).padding(bottom = 16.dp)) { ThemePicker(state) }
         Row(Modifier.padding(horizontal = 56.dp), horizontalArrangement = Arrangement.spacedBy(48.dp)) {
             Column(Modifier.width(520.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Text("Capas, vídeos e sinopses", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold)
@@ -563,12 +577,6 @@ fun SettingsScreen(state: AppState) {
                 }
             }
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Estilo da tela", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    ActionButton("Arcadia (HyperSpin + streaming)", primary = state.hyperSpinStyle) { state.changeStyle(true) }
-                    ActionButton("Só streaming", primary = !state.hyperSpinStyle) { state.changeStyle(false) }
-                }
-                Spacer(Modifier.height(8.dp))
                 Text("Sua biblioteca", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
                 Chip("$total jogos")
                 Chip("$withCover com capa")

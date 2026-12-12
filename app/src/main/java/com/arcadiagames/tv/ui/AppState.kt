@@ -70,12 +70,72 @@ class AppState(private val context: Context, private val scope: CoroutineScope) 
 
     private val uiPrefs = context.getSharedPreferences("arcadia_ui", Context.MODE_PRIVATE)
     /** Estilo da interface: roleta e temas do HyperSpin, ou streaming (estilo Netflix). */
-    var hyperSpinStyle by mutableStateOf(uiPrefs.getBoolean("hub_style", true))
+    /** Tema escolhido em Configurações → Tema. */
+    var uiTheme by mutableStateOf(
+        UiTheme.from(uiPrefs.getString("ui_theme", null), if (uiPrefs.getBoolean("hub_style", true)) UiTheme.ARCADIA else UiTheme.STREAMING)
+    )
         private set
-    fun changeStyle(on: Boolean) {
-        hyperSpinStyle = on
-        uiPrefs.edit().putBoolean("hub_style", on).apply()
+
+    fun changeTheme(t: UiTheme) {
+        uiTheme = t
+        uiPrefs.edit().putString("ui_theme", t.name).apply()
+        // volta para o início do tema novo
+        stack.clear(); stack.add(Screen.Home)
     }
+
+    val hyperSpinStyle: Boolean get() = uiTheme != UiTheme.STREAMING
+
+    // ---------------- favoritos e estatísticas de jogo
+    private val statsPrefs = context.getSharedPreferences("arcadia_stats", android.content.Context.MODE_PRIVATE)
+    var favorites by mutableStateOf(statsPrefs.getStringSet("favorites", emptySet())!!.toSet())
+        private set
+    /** Muda quando as estatísticas mudam (para as telas se atualizarem). */
+    var statsVersion by mutableStateOf(0)
+        private set
+
+    fun toggleFavorite(g: Game) {
+        favorites = if (g.id in favorites) favorites - g.id else favorites + g.id
+        statsPrefs.edit().putStringSet("favorites", favorites).apply()
+        showMessage(if (g.id in favorites) "★ ${g.title} nos favoritos" else "${g.title} saiu dos favoritos")
+    }
+
+    fun playCount(id: String): Int = statsPrefs.getInt("n:$id", 0)
+    private fun lastPlayed(id: String): Long = statsPrefs.getLong("t:$id", 0L)
+
+    fun lastPlayedLabel(id: String): String? {
+        val t = lastPlayed(id).takeIf { it > 0 } ?: return null
+        val days = ((System.currentTimeMillis() - t) / 86_400_000L).toInt()
+        return when (days) { 0 -> "Hoje"; 1 -> "Ontem"; else -> "Há $days dias" }
+    }
+
+    private fun recordPlay(g: Game) {
+        statsPrefs.edit().putInt("n:${g.id}", playCount(g.id) + 1).putLong("t:${g.id}", System.currentTimeMillis()).apply()
+        statsVersion++
+    }
+
+    data class MenuEntry(val id: String, val name: String, val logo: java.io.File?)
+
+    /** Consoles com jogos + coleções automáticas (Favoritos, Mais jogados, Recentes). */
+    fun menuEntries(): List<MenuEntry> {
+        val lib = library
+        val cols = listOf(
+            MenuEntry("col_fav", "★ Favoritos", null),
+            MenuEntry("col_recent", "Jogados recentemente", null),
+            MenuEntry("col_top", "Mais jogados", null),
+        ).filter { gamesFor(it.id).isNotEmpty() }
+        val systems = Systems.all.filter { lib.games(it.id).isNotEmpty() }.map { MenuEntry(it.id, it.name, lib.systemLogos[it.id]) }
+        return cols + systems
+    }
+
+    /** Jogos de um console ou de uma coleção. */
+    fun gamesFor(id: String): List<Game> = when (id) {
+        "col_fav" -> library.all.filter { it.id in favorites }.sortedBy { it.title.lowercase() }
+        "col_recent" -> recentGames
+        "col_top" -> library.all.filter { playCount(it.id) > 0 }.sortedByDescending { playCount(it.id) }.take(50)
+        else -> library.games(id)
+    }
+        private set
+    fun changeStyle(on: Boolean) = changeTheme(if (on) UiTheme.ARCADIA else UiTheme.STREAMING)
     var hsMenuIndex = 0
     val hsGameIndex = HashMap<String, Int>()
 
@@ -214,6 +274,7 @@ class AppState(private val context: Context, private val scope: CoroutineScope) 
 
     fun play(game: Game, fresh: Boolean = false) {
         if (download != null) return
+        recordPlay(game)
         // Emulador separado (como no HyperSpin para Android): MAME4droid, Flycast, Dolphin, RetroArch...
         game.launcher?.let { launcher ->
             recent.add(game.id)
