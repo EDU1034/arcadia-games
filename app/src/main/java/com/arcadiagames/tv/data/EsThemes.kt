@@ -129,6 +129,19 @@ object EsThemeStore {
 
     /** Baixa o tema do GitHub do autor e descompacta em Arcadia/esthemes/<pasta>. */
     suspend fun download(e: Entry, onProgress: (Float) -> Unit): File = withContext(Dispatchers.IO) {
+        try { downloadTo(root, e, onProgress) }
+        catch (t: Throwable) {
+            if (root == internalRoot) throw t
+            File(root, e.folder).deleteRecursively()
+            downloadTo(internalRoot, e, onProgress)   // HD recusou: guarda no aparelho
+        }
+    }
+
+    private val badChars = Regex("[:*?\"<>|\\]")
+
+    private fun downloadTo(root: File, e: Entry, onProgressRaw: (Float) -> Unit): File {
+        var last = -1
+        val onProgress: (Float) -> Unit = { p -> val pc = (p * 100).toInt(); if (pc != last) { last = pc; onProgressRaw(p) } }
         fun open(url: String): HttpURLConnection {
             var u = url
             repeat(6) {
@@ -150,7 +163,8 @@ object EsThemeStore {
         val dest = File(root, e.folder)
         val tmpZip = File(root, e.folder + ".zip.part")
         root.mkdirs()
-        val c = open("https://codeload.github.com/${e.repo}/zip/refs/heads/$branch")
+        val c = runCatching { open("https://codeload.github.com/${e.repo}/zip/refs/heads/$branch") }
+            .recoverCatching { open("https://codeload.github.com/${e.repo}/zip/refs/heads/" + if (branch == "main") "master" else "main") }.getOrThrow()
         val total = c.contentLengthLong
         c.inputStream.use { input ->
             tmpZip.outputStream().use { out ->
@@ -167,15 +181,16 @@ object EsThemeStore {
         ZipInputStream(tmpZip.inputStream().buffered(1 shl 16)).use { zin ->
             while (true) {
                 val en = zin.nextEntry ?: break
-                val rel = en.name.substringAfter('/', "")          // tira a pasta "repo-branch/"
+                val rel = en.name.substringAfter('/', "").replace(badChars, "_")  // tira a pasta "repo-branch/"
                 if (rel.isEmpty() || rel.contains("..")) continue
+                if (rel.endsWith(".7z") || rel.endsWith(".psd")) continue
                 val f = File(dest, rel)
-                if (en.isDirectory) f.mkdirs() else { f.parentFile?.mkdirs(); f.outputStream().use { zin.copyTo(it) } }
+                runCatching { if (en.isDirectory) f.mkdirs() else { f.parentFile?.mkdirs(); f.outputStream().use { zin.copyTo(it) } } }
             }
         }
         tmpZip.delete()
         onProgress(1f)
-        installedDir(e) ?: error("O tema baixado não tem theme.xml")
+        return installedDir(e) ?: error("O tema baixado não tem theme.xml")
     }
 }
 
@@ -221,10 +236,15 @@ object EsThemeParser {
         }
     }
 
-    fun load(dir: File, systemTheme: String, systemName: String, systemFullName: String): EsThemeModel =
-        cache.getOrPut(dir.absolutePath + "|" + systemTheme) { Loader(dir, systemTheme, systemName, systemFullName).load() }
+    fun load(dir: File, systemTheme: String, systemName: String, systemFullName: String): EsThemeModel {
+        val key = dir.absolutePath + "|" + systemTheme
+        synchronized(cache) { cache[key]?.let { return it } }
+        val m = Loader(dir, systemTheme, systemName, systemFullName).load()
+        synchronized(cache) { cache[key] = m }
+        return m
+    }
 
-    fun clearCache() = cache.clear()
+    fun clearCache() = synchronized(cache) { cache.clear() }
 
     private class Loader(val dir: File, val sys: String, sysName: String, sysFull: String) {
         val vars = HashMap<String, String>().apply {

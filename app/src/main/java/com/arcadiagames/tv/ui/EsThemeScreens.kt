@@ -254,6 +254,10 @@ fun EsSystemScreen(state: AppState) {
     LaunchedEffect(Unit) { delay(60); runCatching { focus.requestFocus() } }
     fun set(i: Int) { index = ((i % entries.size) + entries.size) % entries.size; state.hsMenuIndex = index }
     val view = model?.view("system")
+    // Logos de todos os consoles lidos em segundo plano (ler o tema na tela travava o app).
+    val logos by produceState(emptyMap<String, File?>(), dir, entries.size) {
+        value = withContext(Dispatchers.IO) { entries.associate { it.id to logoFor(dir, it) } }
+    }
 
     Box(
         Modifier.fillMaxSize().background(Color.Black).focusRequester(focus).focusable()
@@ -282,7 +286,7 @@ fun EsSystemScreen(state: AppState) {
                 val scale = el.f("logoScale") ?: 1.2f
                 for (off in -(count / 2)..(count / 2)) {
                     val en = entries[((index + off) % entries.size + entries.size) % entries.size]
-                    val logo = logoFor(dir, en, state)
+                    val logo = logos[en.id] ?: en.logo
                     val sel = off == 0
                     val cx = if (vertical) r.x + r.w / 2 else r.x + r.w / 2 + (r.w / count) * off
                     val cy = if (vertical) r.y + r.h / 2 + (r.h / count) * off else r.y + r.h / 2
@@ -301,11 +305,11 @@ fun EsSystemScreen(state: AppState) {
 }
 
 /** Logo do sistema pelo tema (elemento "logo" com ${system.theme}), senão o do HyperSpin. */
-private fun logoFor(dir: File, en: AppState.MenuEntry, state: AppState): File? {
+private fun logoFor(dir: File, en: AppState.MenuEntry): File? = runCatching {
     val esSys = EsThemeParser.esSystem(Systems.byId(en.id), en.id)
     val m = runCatching { EsThemeParser.load(dir, esSys, en.name, en.name) }.getOrNull()
-    return m?.view("system")?.get("logo")?.paths?.firstOrNull { File(it).exists() }?.let { File(it) } ?: en.logo
-}
+    m?.view("system")?.get("logo")?.paths?.firstOrNull { File(it).exists() }?.let { File(it) } ?: en.logo
+}.getOrNull()
 
 // ---------------------------------------------------------------- lista de jogos do tema
 
