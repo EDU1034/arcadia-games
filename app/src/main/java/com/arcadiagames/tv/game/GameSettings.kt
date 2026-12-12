@@ -1,0 +1,94 @@
+package com.arcadiagames.tv.game
+
+import android.content.Context
+import android.view.KeyEvent
+import com.swordfish.libretrodroid.ShaderConfig
+
+/** Filtro de imagem. */
+enum class VideoFilter(val label: String, val hint: String) {
+    SHARP_HD("Nítido HD", "Melhor resolução: suaviza o serrilhado e mantém os pixels definidos"),
+    PIXELS("Pixels originais", "Imagem crua, pixel por pixel"),
+    SMOOTH("Suave", "Bordas mais macias"),
+    CRT("TV antiga (CRT)", "Linhas de varredura de fliperama"),
+    LCD("Portátil (LCD)", "Grade de tela de portátil");
+
+    fun shader(): ShaderConfig = when (this) {
+        SHARP_HD -> ShaderConfig.CUT3()
+        PIXELS -> ShaderConfig.Default
+        SMOOTH -> ShaderConfig.Sharp
+        CRT -> ShaderConfig.CRT
+        LCD -> ShaderConfig.LCD
+    }
+}
+
+/** Tamanho da imagem na tela. */
+enum class ScreenSize(val label: String, val hint: String) {
+    FULL("Tela cheia (wide)", "Ocupa a TV inteira, sem faixas pretas e sem cortar a imagem"),
+    ORIGINAL("Original 4:3", "Proporção do jogo, com faixas pretas dos lados");
+}
+
+/** Ações do jogo no padrão do controle de PS4 (as teclas do Android que cada botão do PS4 envia). */
+enum class PadAction(val keyCode: Int, val label: String, val role: String) {
+    CROSS(KeyEvent.KEYCODE_BUTTON_A, "✕  Cruz", "Botão 1 / pular / confirmar"),
+    CIRCLE(KeyEvent.KEYCODE_BUTTON_B, "○  Círculo", "Botão 2"),
+    SQUARE(KeyEvent.KEYCODE_BUTTON_X, "□  Quadrado", "Botão 3 / atirar"),
+    TRIANGLE(KeyEvent.KEYCODE_BUTTON_Y, "△  Triângulo", "Botão 4"),
+    L1(KeyEvent.KEYCODE_BUTTON_L1, "L1", "Botão 5"),
+    R1(KeyEvent.KEYCODE_BUTTON_R1, "R1", "Botão 6"),
+    L2(KeyEvent.KEYCODE_BUTTON_L2, "L2", "Botão 7"),
+    R2(KeyEvent.KEYCODE_BUTTON_R2, "R2", "Botão 8"),
+    SHARE(KeyEvent.KEYCODE_BUTTON_SELECT, "Share", "FICHA (crédito) / Select"),
+    OPTIONS(KeyEvent.KEYCODE_BUTTON_START, "Options", "Start / começar"),
+    L3(KeyEvent.KEYCODE_BUTTON_THUMBL, "L3", "Analógico esquerdo apertado"),
+    R3(KeyEvent.KEYCODE_BUTTON_THUMBR, "R3", "Analógico direito apertado"),
+}
+
+object GameSettings {
+    private fun prefs(c: Context) = c.getSharedPreferences("game_settings", 0)
+
+    fun filter(c: Context, systemId: String): VideoFilter =
+        runCatching { VideoFilter.valueOf(prefs(c).getString("filter_$systemId", null) ?: prefs(c).getString("filter", null)!!) }
+            .getOrDefault(VideoFilter.SHARP_HD)
+
+    fun setFilter(c: Context, systemId: String, f: VideoFilter) =
+        prefs(c).edit().putString("filter_$systemId", f.name).putString("filter", f.name).apply()
+
+    fun size(c: Context, systemId: String): ScreenSize =
+        runCatching { ScreenSize.valueOf(prefs(c).getString("size_$systemId", null)!!) }.getOrDefault(ScreenSize.FULL)
+
+    fun setSize(c: Context, systemId: String, s: ScreenSize) = prefs(c).edit().putString("size_$systemId", s.name).apply()
+
+    /** Botão físico -> ação (só o que foi trocado; o resto segue o padrão do PS4). */
+    fun controlMap(c: Context): Map<Int, Int> {
+        val p = prefs(c)
+        return PadAction.entries.mapNotNull { a ->
+            val physical = p.getInt("key_${a.name}", -1)
+            if (physical > 0 && physical != a.keyCode) physical to a.keyCode else null
+        }.toMap()
+    }
+
+    fun physicalFor(c: Context, a: PadAction): Int = prefs(c).getInt("key_${a.name}", -1).takeIf { it > 0 } ?: a.keyCode
+
+    fun assign(c: Context, a: PadAction, physical: Int) {
+        val e = prefs(c).edit()
+        // O botão físico só pode fazer uma coisa: tira de outra ação que estava com ele.
+        PadAction.entries.filter { it != a && physicalFor(c, it) == physical }.forEach { e.remove("key_${it.name}") }
+        e.putInt("key_${a.name}", physical).apply()
+    }
+
+    fun resetControls(c: Context) {
+        val e = prefs(c).edit(); PadAction.entries.forEach { e.remove("key_${it.name}") }; e.apply()
+    }
+
+    fun keyName(code: Int): String = when (code) {
+        KeyEvent.KEYCODE_BUTTON_A -> "✕"
+        KeyEvent.KEYCODE_BUTTON_B -> "○"
+        KeyEvent.KEYCODE_BUTTON_X -> "□"
+        KeyEvent.KEYCODE_BUTTON_Y -> "△"
+        KeyEvent.KEYCODE_BUTTON_SELECT -> "Share"
+        KeyEvent.KEYCODE_BUTTON_START -> "Options"
+        KeyEvent.KEYCODE_BUTTON_THUMBL -> "L3"
+        KeyEvent.KEYCODE_BUTTON_THUMBR -> "R3"
+        else -> KeyEvent.keyCodeToString(code).removePrefix("KEYCODE_").removePrefix("BUTTON_").replace('_', ' ')
+    }
+}

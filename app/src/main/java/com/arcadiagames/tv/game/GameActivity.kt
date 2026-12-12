@@ -45,10 +45,14 @@ class GameActivity : ComponentActivity() {
     private var selectDown = false
     private var startDown = false
     private var loadingLabel: TextView? = null
+    private var systemId: String = ""
+    private var controlMap: Map<Int, Int> = emptyMap()
     @Volatile private var gameStarted = false
 
     private val menuLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val action = result.data?.getStringExtra(GameMenuActivity.EXTRA_ACTION) ?: GameMenuActivity.ACTION_CONTINUE
+        // Aplica sempre o que foi escolhido no menu (mesmo se saiu pelo botão Voltar).
+        applySettings()
         if (result.resultCode == Activity.RESULT_OK) runAfterResume(action)
     }
 
@@ -71,6 +75,8 @@ class GameActivity : ComponentActivity() {
         }
 
         saves = SaveStore(system, File(originalPath))
+        systemId = system.id
+        controlMap = GameSettings.controlMap(this)
         val coreFile = CoreManager(this).coreFile(system)
         ArcadiaPaths.bios.mkdirs()
 
@@ -81,7 +87,7 @@ class GameActivity : ComponentActivity() {
             savesDirectory = saves.dir.absolutePath
             variables = DeviceProfile.variables(system).map { Variable(it.key, it.value) }.toTypedArray()
             saveRAMState = saves.readSram()
-            shader = ShaderConfig.Default
+            shader = GameSettings.filter(this@GameActivity, system.id).shader()
             preferLowLatencyAudio = true
             rumbleEventsEnabled = true
         }
@@ -92,6 +98,7 @@ class GameActivity : ComponentActivity() {
         }
         lifecycle.addObserver(view)
         retroView = view
+        applyScreenSize()
 
         val root = FrameLayout(this)
         root.addView(view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
@@ -135,7 +142,28 @@ class GameActivity : ComponentActivity() {
     }
 
     private fun openMenu() {
-        menuLauncher.launch(Intent(this, GameMenuActivity::class.java).putExtra(GameMenuActivity.EXTRA_TITLE, intent.getStringExtra(EXTRA_TITLE)))
+        menuLauncher.launch(
+            Intent(this, GameMenuActivity::class.java)
+                .putExtra(GameMenuActivity.EXTRA_TITLE, intent.getStringExtra(EXTRA_TITLE))
+                .putExtra(GameMenuActivity.EXTRA_SYSTEM, systemId)
+        )
+    }
+
+    /** Tela cheia: estica a imagem 4:3 na largura da TV; Original: proporção do jogo. */
+    private fun applyScreenSize() {
+        val view = retroView ?: return
+        val full = GameSettings.size(this, systemId) == ScreenSize.FULL
+        view.post {
+            val ratio = if (view.height > 0) view.width.toFloat() / view.height else 16f / 9f
+            view.scaleX = if (full) (ratio / (4f / 3f)).coerceAtLeast(1f) else 1f
+        }
+    }
+
+    /** Aplica filtro, tamanho e controle escolhidos no menu. */
+    private fun applySettings() {
+        retroView?.shader = GameSettings.filter(this, systemId).shader()
+        applyScreenSize()
+        controlMap = GameSettings.controlMap(this)
     }
 
     /** As ações do menu rodam depois que o jogo volta a rodar (o emulador precisa estar ativo). */
@@ -157,6 +185,15 @@ class GameActivity : ComponentActivity() {
                     }
                 }
                 GameMenuActivity.ACTION_RESET -> view.reset()
+                GameMenuActivity.ACTION_APPLY -> applySettings()
+                GameMenuActivity.ACTION_COIN -> {
+                    applySettings()
+                    // Ficha = Select do RetroPad (no MAME/Neo Geo é o botão de crédito).
+                    view.sendKeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BUTTON_SELECT, 0)
+                    delay(150)
+                    view.sendKeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BUTTON_SELECT, 0)
+                    Toast.makeText(this@GameActivity, "Ficha inserida. Aperte Options para começar.", Toast.LENGTH_SHORT).show()
+                }
                 GameMenuActivity.ACTION_QUIT -> finish()
             }
         }
@@ -171,7 +208,13 @@ class GameActivity : ComponentActivity() {
         super.onStop()
     }
 
-    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+    override fun dispatchKeyEvent(original: KeyEvent): Boolean {
+        // Botões trocados no menu de controle (o resto segue o padrão do PS4).
+        val mapped = controlMap[original.keyCode]
+        val event = if (mapped != null) KeyEvent(
+            original.downTime, original.eventTime, original.action, mapped, original.repeatCount,
+            original.metaState, original.deviceId, original.scanCode, original.flags, original.source,
+        ) else original
         val code = event.keyCode
         val down = event.action == KeyEvent.ACTION_DOWN
 

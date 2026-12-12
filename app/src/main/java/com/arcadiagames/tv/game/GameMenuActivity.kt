@@ -6,6 +6,22 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,9 +53,10 @@ class GameMenuActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val title = intent.getStringExtra(EXTRA_TITLE).orEmpty()
+        val systemId = intent.getStringExtra(EXTRA_SYSTEM).orEmpty()
         setContent {
             ArcadiaTheme {
-                PauseMenu(title) { action ->
+                PauseMenu(title, systemId) { action ->
                     setResult(Activity.RESULT_OK, Intent().putExtra(EXTRA_ACTION, action))
                     finish()
                 }
@@ -55,6 +72,9 @@ class GameMenuActivity : ComponentActivity() {
 
     companion object {
         const val EXTRA_TITLE = "title"
+        const val EXTRA_SYSTEM = "system"
+        const val ACTION_COIN = "coin"
+        const val ACTION_APPLY = "apply"
         const val EXTRA_ACTION = "action"
         const val ACTION_CONTINUE = "continue"
         const val ACTION_SAVE = "save"
@@ -64,32 +84,112 @@ class GameMenuActivity : ComponentActivity() {
     }
 }
 
+private enum class MenuPage { MAIN, VIDEO, CONTROLS }
+
 @Composable
-private fun PauseMenu(title: String, onAction: (String) -> Unit) {
+private fun PauseMenu(title: String, systemId: String, onAction: (String) -> Unit) {
+    val context = LocalContext.current
+    var page by remember { mutableStateOf(MenuPage.MAIN) }
+    var changed by remember { mutableStateOf(false) }
     val first = remember { FocusRequester() }
-    LaunchedEffect(Unit) {
+    LaunchedEffect(page) {
         delay(100)
         runCatching { first.requestFocus() }
     }
+    // Esperando o jogador apertar um botão para uma ação do controle
+    var waiting by remember { mutableStateOf<PadAction?>(null) }
+    var refresh by remember { mutableStateOf(0) }
+
     Box(
-        Modifier.fillMaxSize().background(Color(0xCC000000)),
+        Modifier.fillMaxSize().background(Color(0xCC000000))
+            .onPreviewKeyEvent { e ->
+                val w = waiting ?: return@onPreviewKeyEvent false
+                if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent true
+                val code = e.nativeKeyEvent.keyCode
+                if (code == android.view.KeyEvent.KEYCODE_BACK) { waiting = null; return@onPreviewKeyEvent true }
+                GameSettings.assign(context, w, code)
+                waiting = null; refresh++; changed = true
+                true
+            },
         contentAlignment = Alignment.Center,
     ) {
         Column(
             Modifier
-                .width(420.dp)
+                .width(if (page == MenuPage.MAIN) 440.dp else 620.dp)
                 .background(ArcadiaColors.Surface, RoundedCornerShape(16.dp))
-                .padding(28.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .padding(26.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Text("PAUSADO", color = ArcadiaColors.AccentLight, fontSize = 13.sp, letterSpacing = 2.sp)
-            Text(title, color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge)
-            ActionButton("Continuar", primary = true, modifier = Modifier.focusRequester(first)) { onAction(GameMenuActivity.ACTION_CONTINUE) }
-            ActionButton("Salvar progresso") { onAction(GameMenuActivity.ACTION_SAVE) }
-            ActionButton("Carregar progresso salvo") { onAction(GameMenuActivity.ACTION_LOAD) }
-            ActionButton("Reiniciar o jogo") { onAction(GameMenuActivity.ACTION_RESET) }
-            ActionButton("Sair do jogo") { onAction(GameMenuActivity.ACTION_QUIT) }
-            Text("O progresso é salvo automaticamente ao sair.", color = ArcadiaColors.TextMuted, fontSize = 13.sp)
+            when (page) {
+                MenuPage.MAIN -> {
+                    Text("PAUSADO", color = ArcadiaColors.AccentLight, fontSize = 13.sp, letterSpacing = 2.sp)
+                    Text(title, color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge)
+                    ActionButton("Continuar", primary = true, modifier = Modifier.focusRequester(first)) { onAction(if (changed) GameMenuActivity.ACTION_APPLY else GameMenuActivity.ACTION_CONTINUE) }
+                    ActionButton("🪙  Inserir ficha (crédito)") { onAction(GameMenuActivity.ACTION_COIN) }
+                    ActionButton("🖥  Imagem e resolução") { page = MenuPage.VIDEO }
+                    ActionButton("🎮  Controle (padrão PS4)") { page = MenuPage.CONTROLS }
+                    ActionButton("Salvar progresso") { onAction(GameMenuActivity.ACTION_SAVE) }
+                    ActionButton("Carregar progresso salvo") { onAction(GameMenuActivity.ACTION_LOAD) }
+                    ActionButton("Reiniciar o jogo") { onAction(GameMenuActivity.ACTION_RESET) }
+                    ActionButton("Sair do jogo") { onAction(GameMenuActivity.ACTION_QUIT) }
+                    Text("Ficha: botão Share · Começar: Options · Menu: PS ou Voltar.\nO progresso é salvo automaticamente ao sair.", color = ArcadiaColors.TextMuted, fontSize = 13.sp)
+                }
+                MenuPage.VIDEO -> {
+                    Text("IMAGEM E RESOLUÇÃO", color = ArcadiaColors.AccentLight, fontSize = 13.sp, letterSpacing = 2.sp)
+                    Text("Filtro", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    val curF = remember(refresh) { GameSettings.filter(context, systemId) }
+                    VideoFilter.entries.forEachIndexed { i, f ->
+                        OptionRow(f.label, f.hint, selected = f == curF, modifier = if (i == 0) Modifier.focusRequester(first) else Modifier) {
+                            GameSettings.setFilter(context, systemId, f); refresh++; changed = true
+                        }
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Text("Tamanho na tela", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    val curS = remember(refresh) { GameSettings.size(context, systemId) }
+                    ScreenSize.entries.forEach { sz ->
+                        OptionRow(sz.label, sz.hint, selected = sz == curS) { GameSettings.setSize(context, systemId, sz); refresh++; changed = true }
+                    }
+                    Text("A resolução interna dos jogos 3D (N64, PS1, PSP, Dreamcast) já fica no máximo do aparelho.", color = ArcadiaColors.TextMuted, fontSize = 12.sp)
+                    ActionButton("← Voltar", primary = true) { page = MenuPage.MAIN }
+                }
+                MenuPage.CONTROLS -> {
+                    Text("CONTROLE · PADRÃO PS4", color = ArcadiaColors.AccentLight, fontSize = 13.sp, letterSpacing = 2.sp)
+                    Text("Escolha uma ação e aperte o botão que você quer usar nela.", color = ArcadiaColors.TextMuted, fontSize = 13.sp)
+                    PadAction.entries.forEachIndexed { i, a ->
+                        val key = remember(refresh) { GameSettings.keyName(GameSettings.physicalFor(context, a)) }
+                        OptionRow(
+                            "${a.label}   →   $key", if (waiting == a) "Aperte agora o botão para: ${a.role}  (Voltar cancela)" else a.role,
+                            selected = waiting == a, modifier = if (i == 0) Modifier.focusRequester(first) else Modifier,
+                        ) { waiting = a }
+                    }
+                    ActionButton("Restaurar padrão PS4") { GameSettings.resetControls(context); refresh++; changed = true }
+                    ActionButton("← Voltar", primary = true) { page = MenuPage.MAIN }
+                }
+            }
         }
+    }
+}
+
+@Composable
+private fun OptionRow(title: String, hint: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    var focused by remember { mutableStateOf(false) }
+    Row(
+        modifier.fillMaxWidth()
+            .background(
+                when { focused -> Color.White; selected -> ArcadiaColors.Accent.copy(alpha = 0.35f); else -> Color(0x22FFFFFF) },
+                RoundedCornerShape(10.dp),
+            )
+            .border(if (selected) 2.dp else 0.dp, if (selected) ArcadiaColors.AccentLight else Color.Transparent, RoundedCornerShape(10.dp))
+            .onFocusChanged { focused = it.isFocused }
+            .clickable { onClick() }
+            .padding(horizontal = 14.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, color = if (focused) Color(0xFF0D0D12) else Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Text(hint, color = if (focused) Color(0xFF3A3A48) else ArcadiaColors.TextMuted, fontSize = 12.sp)
+        }
+        if (selected) Text("✓", color = if (focused) Color(0xFF0D0D12) else ArcadiaColors.AccentLight, fontSize = 18.sp, fontWeight = FontWeight.Bold)
     }
 }
