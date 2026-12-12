@@ -38,6 +38,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -249,81 +250,78 @@ private fun HubLayout(
             )
         }
 
-        // 2) Painel da esquerda que se funde com o tema
-        Row(Modifier.fillMaxHeight()) {
-            Box(Modifier.width(PanelW).fillMaxHeight().background(PanelColor.copy(alpha = 0.97f)))
-            Box(
-                Modifier.width(60.dp).fillMaxHeight().background(
-                    Brush.horizontalGradient(listOf(PanelColor.copy(alpha = 0.97f), Color.Transparent)),
-                ),
-            )
-        }
-        // 3) Degradê embaixo para as fileiras
-        Box(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(190.dp).background(
-                Brush.verticalGradient(listOf(Color.Transparent, Color(0xF5060609))),
-            ),
-        )
-        // 4) Coluna escura da roleta
-        Row(Modifier.align(Alignment.CenterEnd).fillMaxHeight()) {
-            Box(Modifier.width(120.dp).fillMaxHeight().background(Brush.horizontalGradient(listOf(Color.Transparent, Color(0xAA040408)))))
-            Box(Modifier.width(WheelW).fillMaxHeight().background(Color(0xAA040408)))
-        }
-
-        // 4b) Vídeo do jogo com som, numa moldura própria entre o painel e a roleta (não fica embaixo da roleta)
         val rowsH = 150.dp
-        val vx = PanelW + 6.dp
-        val vTop = 18.dp
-        val vMaxW = maxWidth - WheelW - vx - 8.dp
-        val vMaxH = maxHeight - rowsH - vTop - 6.dp
-        // Ocupa a largura toda e desce até a fileira (o vídeo dá um zoom leve para preencher sem distorcer).
-        val vw = minOf(vMaxW, vMaxH * (4f / 3f))
-        val vh = minOf(vMaxH, vw * 0.9f)
-        if (vw > 120.dp && (shown.video != null || shown.cover != null)) {
-            Box(
-                Modifier.offset(x = vx + (vMaxW - vw) / 2, y = vTop).size(vw, vh)
-                    .shadow(24.dp, RoundedCornerShape(16.dp), ambientColor = accent, spotColor = accent)
-                    .background(Color.Black, RoundedCornerShape(16.dp))
-                    .border(2.dp, Gold.copy(alpha = 0.85f), RoundedCornerShape(16.dp))
-                    .clip(RoundedCornerShape(16.dp)),
-            ) {
-                val video = shown.video
-                // Na roleta, ou numa recomendação que tem tema próprio: o vídeo toca aqui na moldura grande.
-                if (video != null && (wheelFocused || hasOwnTheme(shown))) {
-                    VideoPreview(video, Modifier.fillMaxSize(), sound = true)
-                } else {
-                    AsyncImage(shown.cover, shown.title, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
-                }
+        // 2) Vídeo grande à esquerda, altura toda, com som; a borda direita some num degradê até o tema.
+        val videoW = maxWidth * 0.615f
+        Box(
+            Modifier.width(videoW).fillMaxHeight()
+                .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+                .drawWithContent {
+                    drawContent()
+                    drawRect(
+                        Brush.horizontalGradient(
+                            0f to Color.Black, 0.68f to Color.Black, 1f to Color.Transparent,
+                        ),
+                        blendMode = androidx.compose.ui.graphics.BlendMode.DstIn,
+                    )
+                },
+        ) {
+            val video = shown.video
+            // Na roleta, ou numa recomendação que tem tema próprio: o vídeo toca aqui, grande.
+            if (video != null && (wheelFocused || hasOwnTheme(shown))) {
+                VideoPreview(video, Modifier.fillMaxSize(), sound = true)
+            } else if (shown.cover != null && !wheelFocused) {
+                AsyncImage(shown.cover, shown.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().graphicsLayer { alpha = 0.55f })
             }
         }
+        // 3) Sombra à esquerda e embaixo para o texto ficar legível (estilo Netflix)
+        Box(
+            Modifier.width(maxWidth * 0.52f).fillMaxHeight().background(
+                Brush.horizontalGradient(listOf(Color(0xEB06060A), Color(0x9906060A), Color.Transparent)),
+            ),
+        )
+        Box(
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(maxHeight * 0.48f).background(
+                Brush.verticalGradient(listOf(Color.Transparent, Color(0xF506060A))),
+            ),
+        )
+        // 4) Coluna translúcida da roleta (o tema aparece por trás)
+        Row(Modifier.align(Alignment.CenterEnd).fillMaxHeight()) {
+            Box(Modifier.width(100.dp).fillMaxHeight().background(Brush.horizontalGradient(listOf(Color.Transparent, Color(0x96040408)))))
+            Box(Modifier.width(WheelW).fillMaxHeight().background(Color(0x96040408)))
+        }
 
-        // 5) Painel de informações (altura fixa acima das fileiras: nada fica por cima de nada)
-        Column(Modifier.padding(start = 30.dp, top = 22.dp).width(PanelW - 44.dp).height(maxHeight - rowsH - 30.dp)) {
-            ArcadiaLogo(height = 34.dp)
+        // 5) Logo no alto e informações por cima do vídeo
+        Column(Modifier.padding(start = 30.dp, top = 22.dp)) {
+            ArcadiaLogo(height = 32.dp)
             Spacer(Modifier.height(10.dp))
             if (systemLogo != null) {
-                AsyncImage(systemLogo, systemName, contentScale = ContentScale.Fit, alignment = Alignment.CenterStart, modifier = Modifier.height(28.dp).width(150.dp))
+                AsyncImage(systemLogo, systemName, contentScale = ContentScale.Fit, alignment = Alignment.CenterStart, modifier = Modifier.height(26.dp).width(130.dp))
             } else if (systemName != null) {
                 Text(systemName.uppercase(), color = Gold, fontSize = 12.sp, letterSpacing = 2.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            Spacer(Modifier.height(12.dp))
+        }
+        Column(
+            Modifier.padding(start = 30.dp).width(maxWidth * 0.43f)
+                .offset(y = maxHeight * 0.27f).height(maxHeight - rowsH - maxHeight * 0.27f - 14.dp),
+        ) {
             Text(if (wheelFocused) "EM DESTAQUE" else "SUGESTÃO", color = ArcadiaColors.AccentLight, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
             Spacer(Modifier.height(2.dp))
             Text(
-                titleOverride ?: shown.title, color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold,
-                maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 28.sp,
+                titleOverride ?: shown.title, color = Color.White, fontSize = 32.sp, fontWeight = FontWeight.Bold,
+                maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 36.sp,
             )
             Spacer(Modifier.height(4.dp))
             Text(
                 metaOverride ?: listOfNotNull(shown.year, shown.genre, shown.developer, shown.players?.let { "$it jog." }).joinToString(" · "),
-                color = Color(0xFFCDCDD7), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                color = Color(0xFFDCDCE4), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
             Spacer(Modifier.height(10.dp))
             Text(
                 cleanSynopsis(descOverride ?: shown.description)
                     ?: "Sinopse ainda não baixada. Ela é buscada sozinha em segundo plano; em Configurações, \"Buscar o que falta\" força a busca.",
-                color = Color(0xFFDCDCE4), fontSize = 13.sp, lineHeight = 19.sp, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false).clip(RoundedCornerShape(0.dp)),
+                color = Color(0xFFEBEBF0), fontSize = 14.sp, lineHeight = 20.sp, maxLines = 4, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
             )
             Spacer(Modifier.height(12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
