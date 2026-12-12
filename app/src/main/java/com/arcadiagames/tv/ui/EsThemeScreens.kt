@@ -396,6 +396,12 @@ fun EsThemeStoreScreen(state: AppState) {
     LaunchedEffect(Unit) { delay(120); runCatching { first.requestFocus() } }
     val dl = state.esDownload
     var focusedIdx by remember { mutableIntStateOf(0) }
+    // Quais temas já estão baixados: lido em segundo plano (o HD pode ser lento).
+    val installedMap by produceState(emptyMap<String, File>(), state.esVersion) {
+        value = withContext(Dispatchers.IO) {
+            EsThemeStore.ALL.mapNotNull { t -> runCatching { EsThemeStore.installedDir(t) }.getOrNull()?.let { t.name to it } }.toMap()
+        }
+    }
     val sel = EsThemeStore.ALL[focusedIdx.coerceIn(0, EsThemeStore.ALL.lastIndex)]
     Column(Modifier.fillMaxSize().background(Color(0xFF0C0C14))) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 40.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -408,7 +414,7 @@ fun EsThemeStoreScreen(state: AppState) {
         Row(Modifier.fillMaxSize().padding(start = 40.dp, end = 40.dp, bottom = 24.dp), horizontalArrangement = Arrangement.spacedBy(28.dp)) {
             LazyColumn(Modifier.width(430.dp).fillMaxHeight(), contentPadding = PaddingValues(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 itemsIndexed(EsThemeStore.ALL) { i, t ->
-                    val installed = remember(state.esVersion, t) { EsThemeStore.installedDir(t) }
+                    val installed = installedMap[t.name]
                     val active = installed != null && state.esThemeDir == installed.absolutePath && state.uiTheme == UiTheme.ES
                     FocusBox(
                         Modifier.fillMaxWidth().height(50.dp).then(if (i == 0) Modifier.focusRequester(first) else Modifier)
@@ -434,7 +440,7 @@ fun EsThemeStoreScreen(state: AppState) {
                     AsyncImage(sel.preview, sel.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                 }
                 Text(sel.name, color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-                val inst = remember(state.esVersion, sel) { EsThemeStore.installedDir(sel) }
+                val inst = installedMap[sel.name]
                 Text(
                     if (inst != null) "Já baixado — aperte A para usar" else "Aperte A para baixar e usar",
                     color = ArcadiaColors.AccentLight, fontSize = 15.sp, fontWeight = FontWeight.Bold,

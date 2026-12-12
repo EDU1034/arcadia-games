@@ -106,11 +106,11 @@ class AppState(private val context: Context, private val scope: CoroutineScope) 
 
     /** A: se já baixado, usa; senão baixa (para a pasta do HyperSpin no HD) e usa. */
     fun esUse(t: com.arcadiagames.tv.data.EsThemeStore.Entry) {
-        val dir = com.arcadiagames.tv.data.EsThemeStore.installedDir(t)
-        if (dir != null) { applyEs(dir, t.name); return }
         if (esDownload != null) return
-        esDownload = t.name to 0f
         scope.launch {
+            val dir = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { com.arcadiagames.tv.data.EsThemeStore.installedDir(t) }.getOrNull() }
+            if (dir != null) { applyEs(dir, t.name); return@launch }
+            esDownload = t.name to 0f
             val r = runCatching { com.arcadiagames.tv.data.EsThemeStore.download(t) { p -> esDownload = t.name to p } }
             esDownload = null; esVersion++
             r.onSuccess { applyEs(it, t.name) }
@@ -127,8 +127,11 @@ class AppState(private val context: Context, private val scope: CoroutineScope) 
     }
 
     fun esDelete(t: com.arcadiagames.tv.data.EsThemeStore.Entry) {
-        com.arcadiagames.tv.data.EsThemeStore.delete(t); esVersion++
-        showMessage("${t.name} apagado")
+        scope.launch {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { com.arcadiagames.tv.data.EsThemeStore.delete(t) } }
+            esVersion++
+            showMessage("${t.name} apagado")
+        }
     }
 
     /** Botão Share nos menus: passa para o próximo tema. */
