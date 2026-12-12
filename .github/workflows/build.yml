@@ -70,6 +70,8 @@ jobs:
           mkdir -p /tmp/robo
           curl -sL --retry 8 --retry-delay 15 --retry-all-errors -o /tmp/robo/android-all-instrumented-14-robolectric-10818077-i7.jar \
             https://repo1.maven.org/maven2/org/robolectric/android-all-instrumented/14-robolectric-10818077-i7/android-all-instrumented-14-robolectric-10818077-i7.jar
+          curl -sL --retry 8 --retry-delay 15 --retry-all-errors -o /tmp/robo/android-all-instrumented-15-robolectric-12650502-i7.jar \
+            https://repo1.maven.org/maven2/org/robolectric/android-all-instrumented/15-robolectric-12650502-i7/android-all-instrumented-15-robolectric-12650502-i7.jar
           ls -la /tmp/robo
       - name: Testar leitor de temas
         env:
