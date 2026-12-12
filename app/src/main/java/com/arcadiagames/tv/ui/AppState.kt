@@ -46,6 +46,8 @@ class AppState(private val context: Context, private val scope: CoroutineScope) 
     var library by mutableStateOf(Library.EMPTY)
         private set
     var scanning by mutableStateOf(false)
+    /** O que a varredura está lendo agora (mostrado na tela). */
+    var scanStatus by mutableStateOf<String?>(null)
         private set
     var scannedOnce by mutableStateOf(false)
         private set
@@ -152,8 +154,9 @@ class AppState(private val context: Context, private val scope: CoroutineScope) 
             val oldSig = if (fromCache) LibraryCache.signature(library) else 0
             val lib = withContext(Dispatchers.IO) {
                 val ok = LibraryScanner.ensureFolders()
-                if (!ok) null else LibraryScanner.scan(context)
+                if (!ok) null else LibraryScanner.scan(context) { status -> scanStatus = status }
             }
+            scanStatus = null
             if (lib == null) {
                 showMessage("Não foi possível criar a pasta Arcadia. Verifique a permissão de arquivos.")
             } else if (fromCache && !lib.isEmpty && LibraryCache.signature(lib) == oldSig) {

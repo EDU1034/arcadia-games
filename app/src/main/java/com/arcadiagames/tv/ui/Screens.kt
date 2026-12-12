@@ -61,7 +61,7 @@ fun ArcadiaApp(state: AppState, onRequestPermission: () -> Unit) {
     Box(Modifier.fillMaxSize().background(ArcadiaColors.Background)) {
         when {
             !state.hasPermission -> PermissionScreen(onRequestPermission)
-            !state.scannedOnce -> CenterMessage("Carregando sua biblioteca…", "Procurando jogos na pasta Arcadia.")
+            !state.scannedOnce -> CenterMessage("Carregando sua biblioteca…", state.scanStatus ?: "Procurando jogos…")
             else -> Column(Modifier.fillMaxSize()) {
                 val hs = state.hyperSpinStyle && !state.library.isEmpty
                 Box(Modifier.weight(1f)) {

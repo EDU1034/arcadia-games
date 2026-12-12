@@ -145,7 +145,8 @@ object LibraryScanner {
         root.canWrite()
     }.getOrDefault(false)
 
-    fun scan(context: Context): Library {
+    fun scan(context: Context, onProgress: (String) -> Unit = {}): Library {
+        onProgress("Procurando a pasta do HyperSpin…")
         val roots = ArcadiaPaths.romRoots(context)
         val found = HashMap<String, MutableList<Game>>()
         val extraSystems = linkedMapOf<String, GameSystem>()
@@ -160,8 +161,10 @@ object LibraryScanner {
         val internal = Environment.getExternalStorageDirectory()
         val volumes = ArcadiaPaths.externalVolumes(context)
         val hyperSpinRoots = mutableListOf<File>()
+        val volumesWithHyperSpin = mutableSetOf<String>()
         (listOf(internal) + volumes).forEach { volume ->
-            runCatching { HyperSpinScanner.scan(volume) }.getOrNull()?.let { hs ->
+            runCatching { HyperSpinScanner.scan(volume, onProgress) }.getOrNull()?.let { hs ->
+                if (hs.roots.isNotEmpty()) volumesWithHyperSpin.add(volume.absolutePath)
                 hs.games.forEach { (id, games) -> found.getOrPut(id) { mutableListOf() }.addAll(games) }
                 hs.systemLogos.forEach { (id, f) -> if (!systemLogos.containsKey(id)) systemLogos[id] = f }
                 hs.systemThemes.forEach { (id, f) -> if (!systemThemes.containsKey(id)) systemThemes[id] = f }
@@ -170,8 +173,10 @@ object LibraryScanner {
                 hs.extraSystems.forEach { if (!extraSystems.containsKey(it.id)) extraSystems[it.id] = it }
             }
         }
-        // Pen drive / HD: varre o USB inteiro, em qualquer pasta, e descobre o sistema sozinho.
-        volumes.forEach { volume ->
+        // Pen drive / HD sem HyperSpin: varre o USB, em qualquer pasta, e descobre o sistema sozinho.
+        // Com HyperSpin, lê só a pasta dele (como o HyperSpin para Android) — varrer o HD inteiro é lento.
+        volumes.filter { it.absolutePath !in volumesWithHyperSpin }.forEach { volume ->
+            onProgress("Procurando jogos em ${volume.name}…")
             runCatching { UsbScanner.scan(volume, roots + hyperSpinRoots) }.getOrNull()?.forEach { (id, games) ->
                 found.getOrPut(id) { mutableListOf() }.addAll(games)
             }

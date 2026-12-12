@@ -95,7 +95,7 @@ object HyperSpinScanner {
         return found
     }
 
-    fun scan(volume: File): Result {
+    fun scan(volume: File, onProgress: (String) -> Unit = {}): Result {
         resetCache()
         val roots = findRoots(volume)
         if (roots.isEmpty()) return Result(emptyMap(), emptyMap(), emptyMap(), emptySet(), emptyList())
@@ -137,7 +137,9 @@ object HyperSpinScanner {
             }
         }
 
-        fun processSystem(hsName: String) {
+        val total = names.size
+        val doneCount = java.util.concurrent.atomic.AtomicInteger(0)
+        fun processSystemInner(hsName: String) {
             val ini = roots.firstNotNullOfOrNull { r ->
                 childIgnoreCase(r, "Settings_Android")?.let { childIgnoreCase(it, "$hsName.ini") }
             }?.let { ExternalLauncher.readIni(it) }
@@ -222,6 +224,11 @@ object HyperSpinScanner {
                 )
             }
             synchronized(lock) { games.getOrPut(system.id) { mutableListOf() }.addAll(out) }
+        }
+
+        fun processSystem(hsName: String) {
+            onProgress("Lendo o HyperSpin: $hsName (${doneCount.get() + 1} de $total)")
+            try { processSystemInner(hsName) } finally { doneCount.incrementAndGet() }
         }
 
         // Os sistemas são lidos em paralelo: no HD/pen drive isso é bem mais rápido do que um por um.
