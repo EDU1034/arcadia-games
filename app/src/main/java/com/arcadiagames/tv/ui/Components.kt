@@ -220,21 +220,45 @@ fun GamePreview(game: Game?, modifier: Modifier = Modifier) {
 
 @OptIn(UnstableApi::class)
 @Composable
-fun VideoPreview(file: File, modifier: Modifier = Modifier, fill: Boolean = false) {
+fun VideoPreview(file: File, modifier: Modifier = Modifier, fill: Boolean = false, sound: Boolean = false) {
     val context = LocalContext.current
     val player = remember {
         ExoPlayer.Builder(context).build().apply {
             volume = 0f
             repeatMode = Player.REPEAT_MODE_ONE
+            if (sound) setAudioAttributes(
+                androidx.media3.common.AudioAttributes.Builder()
+                    .setUsage(androidx.media3.common.C.USAGE_MEDIA)
+                    .setContentType(androidx.media3.common.C.AUDIO_CONTENT_TYPE_MOVIE).build(),
+                true,
+            )
         }
     }
-    DisposableEffect(Unit) { onDispose { player.release() } }
+    // Para o vídeo (e o som) quando o jogo abre ou o app vai para o fundo.
+    val lifecycle = androidx.compose.ui.platform.LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle) {
+        val obs = androidx.lifecycle.LifecycleEventObserver { _, e ->
+            when (e) {
+                androidx.lifecycle.Lifecycle.Event.ON_PAUSE -> player.pause()
+                androidx.lifecycle.Lifecycle.Event.ON_RESUME -> if (player.mediaItemCount > 0) player.play()
+                else -> Unit
+            }
+        }
+        lifecycle.addObserver(obs)
+        onDispose { lifecycle.removeObserver(obs); player.release() }
+    }
     LaunchedEffect(file) {
         player.stop()
+        player.volume = 0f
         delay(450)
         player.setMediaItem(MediaItem.fromUri(Uri.fromFile(file)))
         player.prepare()
         player.playWhenReady = true
+        if (sound) {
+            // Som entra suave quando a roleta para no jogo.
+            delay(250)
+            for (i in 1..10) { player.volume = i / 10f; delay(40) }
+        }
     }
     AndroidView(
         factory = { ctx ->

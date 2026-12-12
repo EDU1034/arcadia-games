@@ -289,7 +289,7 @@ private fun Wheel(items: Map<Int, WheelItem>, index: Int, modifier: Modifier) {
  * Sem tema, monta um palco simples com a capa e o vídeo.
  */
 @Composable
-fun ThemeStage(themeFile: File?, game: Game?, fallbackTitle: String, animKey: String) {
+fun ThemeStage(themeFile: File?, game: Game?, fallbackTitle: String, animKey: String, showVideo: Boolean = true) {
     val context = LocalContext.current
     val theme by produceState<HyperTheme?>(initialValue = null, themeFile) {
         value = themeFile?.let { HyperThemeLoader.load(context, it) }
@@ -307,19 +307,19 @@ fun ThemeStage(themeFile: File?, game: Game?, fallbackTitle: String, animKey: St
 
         Box(Modifier.width(stageW).fillMaxHeight()) {
             if (t == null) {
-                FallbackStage(game, fallbackTitle, unit)
+                FallbackStage(if (showVideo) game else game?.copy(video = null), fallbackTitle, unit)
                 return@Box
             }
             t.background?.let { AsyncImage(it, null, contentScale = ContentScale.FillBounds, modifier = Modifier.fillMaxSize()) }
 
             val v = t.video
-            if (v != null && v.below) VideoLayer(v, game, unit, animKey)
+            if (v != null && v.below && showVideo) VideoLayer(v, game, unit, animKey)
             for (art in t.artworks) {
                 AnimatedLayer(art.x, art.y, art.w, art.h, art.rotation, art.anim, unit, "$animKey-a${art.index}") {
                     AsyncImage(art.file, null, contentScale = ContentScale.FillBounds, modifier = Modifier.fillMaxSize())
                 }
             }
-            if (v != null && !v.below) VideoLayer(v, game, unit, animKey)
+            if (v != null && !v.below && showVideo) VideoLayer(v, game, unit, animKey)
         }
     }
 }

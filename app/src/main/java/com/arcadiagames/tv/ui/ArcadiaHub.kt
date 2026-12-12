@@ -239,6 +239,7 @@ private fun HubLayout(
                 game = shown,
                 fallbackTitle = titleOverride ?: shown.title,
                 animKey = (themeOverride?.path ?: "") + shown.id,
+                showVideo = false,
             )
         }
 
@@ -261,6 +262,30 @@ private fun HubLayout(
         Row(Modifier.align(Alignment.CenterEnd).fillMaxHeight()) {
             Box(Modifier.width(120.dp).fillMaxHeight().background(Brush.horizontalGradient(listOf(Color.Transparent, Color(0xAA040408)))))
             Box(Modifier.width(300.dp).fillMaxHeight().background(Color(0xAA040408)))
+        }
+
+        // 4b) Vídeo do jogo com som, numa moldura própria entre o painel e a roleta (não fica embaixo da roleta)
+        val vx = 352.dp
+        val vTop = 34.dp
+        val vMaxW = maxWidth - 300.dp - vx - 22.dp
+        val vMaxH = maxHeight - 262.dp - vTop
+        val vw = minOf(vMaxW, vMaxH * (4f / 3f))
+        val vh = vw * 0.75f
+        if (vw > 120.dp && (shown.video != null || shown.cover != null)) {
+            Box(
+                Modifier.offset(x = vx + (vMaxW - vw) / 2, y = vTop).size(vw, vh)
+                    .shadow(24.dp, RoundedCornerShape(16.dp), ambientColor = accent, spotColor = accent)
+                    .background(Color.Black, RoundedCornerShape(16.dp))
+                    .border(2.dp, Gold.copy(alpha = 0.85f), RoundedCornerShape(16.dp))
+                    .clip(RoundedCornerShape(16.dp)),
+            ) {
+                val video = shown.video
+                if (video != null) {
+                    VideoPreview(video, Modifier.fillMaxSize(), sound = true)
+                } else {
+                    AsyncImage(shown.cover, shown.title, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
+                }
+            }
         }
 
         // 5) Painel de informações
