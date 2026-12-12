@@ -56,8 +56,12 @@ object GameSettings {
         val p = prefs(c)
         val crashed = p.getString("launching", null)
         if (crashed != null) {
-            p.edit().putString("filter_$crashed", VideoFilter.PIXELS.name).putString("filter", VideoFilter.SHARP.name)
-                .putBoolean("crash_fallback", true).apply()
+            // Fechou no meio: na próxima vez usa uma configuração mais leve (passo a passo).
+            val hq = p.getInt("hq_level", 2)
+            val e = p.edit().putBoolean("crash_fallback", true)
+            if (hq > 1) e.putInt("hq_level", 1)                       // 1º: quadro em 1x (ainda tela cheia)
+            else if (hq == 1) { e.putInt("hq_level", 0); e.putString("filter_$crashed", VideoFilter.PIXELS.name) } // 2º: filtro simples
+            e.apply()
         }
         val f = filter(c, systemId)
         p.edit().putString("launching", systemId).commit()
@@ -65,6 +69,9 @@ object GameSettings {
     }
 
     fun launchOk(c: Context) = prefs(c).edit().remove("launching").apply()
+
+    /** Qualidade do quadro na tela cheia: 2 = 2x (máxima), 1 = 1x, 0 = sem quadro fixo. */
+    fun hqLevel(c: Context): Int = prefs(c).getInt("hq_level", 2)
 
     /** Depois de um fechamento inesperado, abre o jogo do começo uma vez (sem o save que pode estar ruim). */
     fun consumeCrashFallback(c: Context): Boolean {

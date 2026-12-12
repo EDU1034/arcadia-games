@@ -29,6 +29,18 @@ object CrashLog {
         }
     }
 
+    /** Últimas linhas do registro do Android deste app (mostra erros do emulador, que não passam pelo Java). */
+    fun logcatTail(): String = runCatching {
+        val p = Runtime.getRuntime().exec(arrayOf("logcat", "-d", "-t", "600", "-v", "brief"))
+        val lines = p.inputStream.bufferedReader().readLines()
+        val key = lines.filter { l ->
+            l.contains("Fatal signal") || l.contains("FATAL") || l.contains("libretro", true) || l.contains("AndroidRuntime") ||
+                l.contains("SIGSEGV") || l.contains("SIGABRT") || l.contains("Abort message") || l.contains("LibretroDroid", true) ||
+                l.contains("lowmemorykiller", true) || l.contains("OutOfMemory")
+        }
+        (if (key.isNotEmpty()) key else lines).takeLast(25).joinToString("\n")
+    }.getOrDefault("")
+
     /** Erro da última vez (e apaga), ou null. */
     fun take(c: Context): String? = runCatching {
         val f = file(c)

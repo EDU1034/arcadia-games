@@ -44,11 +44,13 @@ class MainActivity : ComponentActivity() {
         val crash = com.arcadiagames.tv.data.CrashLog.take(this)
         val crashedGame = com.arcadiagames.tv.data.CrashLog.takeGame(this)
         if (crash != null || crashedGame != null) {
+            val log = com.arcadiagames.tv.data.CrashLog.logcatTail()
+            runCatching { java.io.File(com.arcadiagames.tv.data.ArcadiaPaths.root, "erro.txt").writeText((crash ?: "") + "\n--- registro ---\n" + log) }
             android.app.AlertDialog.Builder(this)
                 .setTitle(if (crashedGame != null) "O jogo \"$crashedGame\" fechou" else "O Arcadia fechou")
                 .setMessage(
-                    (crash?.lines()?.take(14)?.joinToString("\n")
-                        ?: "O emulador fechou ao abrir o jogo (sem mensagem de erro).") +
+                    (crash?.lines()?.take(10)?.joinToString("\n")
+                        ?: ("O emulador fechou durante o jogo.\n" + log.lines().takeLast(8).joinToString("\n"))) +
                         "\n\nTire uma foto desta tela e mande para o suporte. Também foi salvo em Arcadia/erro.txt."
                 )
                 .setPositiveButton("OK", null)

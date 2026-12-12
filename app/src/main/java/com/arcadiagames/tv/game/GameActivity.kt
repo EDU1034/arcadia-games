@@ -123,8 +123,7 @@ class GameActivity : ComponentActivity() {
         lifecycleScope.launch {
             view.getGLRetroEvents().first { it is GLRetroView.GLRetroEvents.FrameRendered }
             gameStarted = true
-            GameSettings.launchOk(this@GameActivity)
-            com.arcadiagames.tv.data.CrashLog.gameOk(this@GameActivity)
+
             val fresh = intent.getBooleanExtra(EXTRA_FRESH, false) || crashFallback
             val state = if (fresh) null else withContext(Dispatchers.IO) { saves.readState() }
             if (state != null) {
@@ -173,10 +172,12 @@ class GameActivity : ComponentActivity() {
     private fun setupSurfaceSize(view: GLRetroView) {
         startedFull = GameSettings.size(this, systemId) == ScreenSize.FULL
         if (!startedFull) return
+        val level = GameSettings.hqLevel(this)
+        if (level <= 0) return
         runCatching {
             val m = resources.displayMetrics
             val h = minOf(m.widthPixels, m.heightPixels)
-            val bh = (h * 2).coerceAtMost(2160)
+            val bh = (h * level).coerceAtMost(2160)
             view.holder.setFixedSize(bh * 4 / 3, bh)
         }
     }
@@ -232,6 +233,13 @@ class GameActivity : ComponentActivity() {
                 GameMenuActivity.ACTION_QUIT -> finish()
             }
         }
+    }
+
+    override fun onDestroy() {
+        // Saiu do jogo normalmente: tira as marcas de "fechou no meio".
+        GameSettings.launchOk(this)
+        com.arcadiagames.tv.data.CrashLog.gameOk(this)
+        super.onDestroy()
     }
 
     override fun onStop() {
