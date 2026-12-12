@@ -440,16 +440,31 @@ class GameActivity : ComponentActivity() {
             }
             return true
         }
+        // Todos os botões passam como vindos de um controle de jogo reconhecido (senão o emulador ignora).
+        val ev = asGamepad(event)
         val handled = when (event.action) {
-            KeyEvent.ACTION_DOWN -> view.onKeyDown(code, event)
-            KeyEvent.ACTION_UP -> view.onKeyUp(code, event)
+            KeyEvent.ACTION_DOWN -> view.onKeyDown(code, ev)
+            KeyEvent.ACTION_UP -> view.onKeyUp(code, ev)
             else -> false
         }
         return handled || super.dispatchKeyEvent(event)
     }
 
+    /** Jogador (0 = jogador 1) do aparelho; se o Android não deu número de controle, usa o jogador 1. */
+    private fun portOf(device: android.view.InputDevice?): Int = ((device?.controllerNumber ?: 0) - 1).coerceIn(0, 3)
+
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
-        retroView?.onGenericMotionEvent(event)
+        val view = retroView ?: return true
+        // Direcional (HAT) e analógicos mandados direto, no jogador certo — funciona mesmo quando o Android
+        // não marca o controle com número (aí o emulador sozinho ignorava tudo).
+        if (event.isFromSource(android.view.InputDevice.SOURCE_JOYSTICK) && event.action == MotionEvent.ACTION_MOVE) {
+            val port = portOf(event.device)
+            view.sendMotionEvent(GLRetroView.MOTION_SOURCE_DPAD, event.getAxisValue(MotionEvent.AXIS_HAT_X), event.getAxisValue(MotionEvent.AXIS_HAT_Y), port)
+            view.sendMotionEvent(GLRetroView.MOTION_SOURCE_ANALOG_LEFT, event.getAxisValue(MotionEvent.AXIS_X), event.getAxisValue(MotionEvent.AXIS_Y), port)
+            view.sendMotionEvent(GLRetroView.MOTION_SOURCE_ANALOG_RIGHT, event.getAxisValue(MotionEvent.AXIS_Z), event.getAxisValue(MotionEvent.AXIS_RZ), port)
+            return true
+        }
+        view.onGenericMotionEvent(event)
         return true
     }
 
