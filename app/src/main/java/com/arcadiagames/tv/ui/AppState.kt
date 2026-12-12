@@ -150,6 +150,7 @@ class AppState(private val context: Context, private val scope: CoroutineScope) 
                 cacheTried = true
                 withContext(Dispatchers.IO) { LibraryCache.load(context) }?.takeIf { !it.isEmpty }?.let {
                     library = it
+                    recentIds = recent.ids()
                     prepareEmulators(it)
                 }
             }
