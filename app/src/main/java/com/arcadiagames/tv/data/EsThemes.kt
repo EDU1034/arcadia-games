@@ -15,6 +15,9 @@ import javax.xml.parsers.DocumentBuilderFactory
 object EsThemeStore {
     data class Entry(val name: String, val repo: String) {
         val folder: String get() = repo.substringAfter('/').replace(Regex("[^A-Za-z0-9._-]"), "_")
+        /** Foto de prévia publicada na página de temas do Batocera. */
+        val preview: String get() = "https://batocera.org/upgrades/themes/" +
+            (if (name == "Meringue Knulli") "Meringue_Knulli" else name.replace(' ', '-')) + ".jpg"
     }
 
     /** Lista da página batocera.org/themes (cada tema vem do repositório do próprio autor). */

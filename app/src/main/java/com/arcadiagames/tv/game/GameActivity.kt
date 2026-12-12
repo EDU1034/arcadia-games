@@ -88,6 +88,9 @@ class GameActivity : ComponentActivity() {
         systemId = system.id
         controlMap = GameSettings.controlMap(this)
         val coreFile = CoreManager(this).coreFile(system)
+        com.arcadiagames.tv.data.CrashLog.markGame(
+            this, "${intent.getStringExtra(EXTRA_TITLE).orEmpty()} — console: ${system.name} — núcleo: ${coreFile.name} — arquivo: ${File(originalPath).name}",
+        )
         ArcadiaPaths.bios.mkdirs()
 
         val data = GLRetroViewData(this).apply {

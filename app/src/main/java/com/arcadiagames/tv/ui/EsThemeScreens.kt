@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
@@ -381,40 +383,51 @@ fun EsThemeStoreScreen(state: AppState) {
     val first = remember { FocusRequester() }
     LaunchedEffect(Unit) { delay(120); runCatching { first.requestFocus() } }
     val dl = state.esDownload
+    var focusedIdx by remember { mutableIntStateOf(0) }
+    val sel = EsThemeStore.ALL[focusedIdx.coerceIn(0, EsThemeStore.ALL.lastIndex)]
     Column(Modifier.fillMaxSize().background(Color(0xFF0C0C14))) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 40.dp, vertical = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 40.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("Temas do Batocera", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold)
-                Text("${EsThemeStore.ALL.size} temas · A baixa e usa · Y apaga · cada tema vem do GitHub do autor (licença do autor)", color = Color(0xFFB4B4C4), fontSize = 13.sp)
+                Text("${EsThemeStore.ALL.size} temas · A baixa e usa · Y apaga · salvos na pasta do HyperSpin no HD", color = Color(0xFFB4B4C4), fontSize = 13.sp)
             }
             if (dl != null) Text("Baixando ${dl.first}: ${(dl.second * 100).toInt()}%", color = ArcadiaColors.AccentLight, fontSize = 15.sp, fontWeight = FontWeight.Bold)
         }
-        LazyColumn(contentPadding = PaddingValues(horizontal = 40.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            itemsIndexed(EsThemeStore.ALL) { i, t ->
-                val installed = remember(state.esVersion, t) { EsThemeStore.installedDir(t) }
-                val active = installed != null && state.esThemeDir == installed.absolutePath && state.uiTheme == UiTheme.ES
-                FocusBox(
-                    Modifier.fillMaxWidth().height(52.dp).then(if (i == 0) Modifier.focusRequester(first) else Modifier)
-                        .onKeyEvent { ev -> if (ev.type == KeyEventType.KeyDown && ev.key == Key.ButtonY && installed != null) { state.esDelete(t); true } else false },
-                    focusedScale = 1.01f, onClick = { state.esUse(t) },
-                ) { focused ->
-                    Row(
-                        Modifier.fillMaxSize().background(if (focused) Color(0xFF2A2A40) else Color(0x14FFFFFF), RoundedCornerShape(10.dp)).padding(horizontal = 16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(t.name, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(280.dp), maxLines = 1)
-                        Text(t.repo, color = Color(0xFF9090A4), fontSize = 12.sp, modifier = Modifier.weight(1f), maxLines = 1)
-                        Text(
-                            when {
-                                dl?.first == t.name -> "Baixando… ${(dl.second * 100).toInt()}%"
-                                active -> "✓ Em uso"
-                                installed != null -> "Baixado — A para usar"
-                                else -> "A para baixar"
-                            },
-                            color = if (active) Color(0xFFD6B46E) else Color(0xFFDCDCE6), fontSize = 13.sp, fontWeight = FontWeight.Bold,
-                        )
+        Row(Modifier.fillMaxSize().padding(start = 40.dp, end = 40.dp, bottom = 24.dp), horizontalArrangement = Arrangement.spacedBy(28.dp)) {
+            LazyColumn(Modifier.width(430.dp).fillMaxHeight(), contentPadding = PaddingValues(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                itemsIndexed(EsThemeStore.ALL) { i, t ->
+                    val installed = remember(state.esVersion, t) { EsThemeStore.installedDir(t) }
+                    val active = installed != null && state.esThemeDir == installed.absolutePath && state.uiTheme == UiTheme.ES
+                    FocusBox(
+                        Modifier.fillMaxWidth().height(50.dp).then(if (i == 0) Modifier.focusRequester(first) else Modifier)
+                            .onKeyEvent { ev -> if (ev.type == KeyEventType.KeyDown && ev.key == Key.ButtonY && installed != null) { state.esDelete(t); true } else false },
+                        focusedScale = 1.02f, onFocused = { focusedIdx = i }, onClick = { state.esUse(t) },
+                    ) { focused ->
+                        Row(
+                            Modifier.fillMaxSize().background(if (focused) Color(0xFF2A2A40) else Color(0x14FFFFFF), RoundedCornerShape(10.dp)).padding(horizontal = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(t.name, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                when { dl?.first == t.name -> "${(dl.second * 100).toInt()}%"; active -> "✓ Em uso"; installed != null -> "Baixado"; else -> "" },
+                                color = if (active) Color(0xFFD6B46E) else Color(0xFFB0B0C4), fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                            )
+                        }
                     }
                 }
+            }
+            Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp)).background(Color(0xFF1A1A26)), contentAlignment = Alignment.Center) {
+                    Text("Carregando prévia…", color = Color(0xFF7A7A90), fontSize = 14.sp)
+                    AsyncImage(sel.preview, sel.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                }
+                Text(sel.name, color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                val inst = remember(state.esVersion, sel) { EsThemeStore.installedDir(sel) }
+                Text(
+                    if (inst != null) "Já baixado — aperte A para usar" else "Aperte A para baixar e usar",
+                    color = ArcadiaColors.AccentLight, fontSize = 15.sp, fontWeight = FontWeight.Bold,
+                )
+                Text("Autor: github.com/${sel.repo}", color = Color(0xFF9090A4), fontSize = 13.sp)
             }
         }
     }

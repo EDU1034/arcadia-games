@@ -337,7 +337,7 @@ private fun VideoLayer(v: com.arcadiagames.tv.data.ThemeVideo, game: Game?, unit
         ) {
             val video = game?.video
             when {
-                video != null -> VideoPreview(video, Modifier.fillMaxSize(), fill = true)
+                video != null -> VideoPreview(video, Modifier.fillMaxSize(), fill = true, sound = true)
                 game != null -> GameArt(game, Modifier.fillMaxSize())
             }
         }
@@ -409,7 +409,7 @@ private fun FallbackStage(game: Game?, title: String, unit: Dp) {
         ) {
             val video = game?.video
             when {
-                video != null -> VideoPreview(video, Modifier.fillMaxSize(), fill = true)
+                video != null -> VideoPreview(video, Modifier.fillMaxSize(), fill = true, sound = true)
                 game != null -> GameArt(game, Modifier.fillMaxSize())
             }
         }

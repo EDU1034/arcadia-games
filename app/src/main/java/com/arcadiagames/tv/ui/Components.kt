@@ -212,7 +212,7 @@ fun GamePreview(game: Game?, modifier: Modifier = Modifier) {
         val video = game?.video
         when {
             game == null -> Unit
-            video != null -> VideoPreview(video, Modifier.fillMaxSize())
+            video != null -> VideoPreview(video, Modifier.fillMaxSize(), sound = true)
             else -> GameArt(game, Modifier.fillMaxSize())
         }
     }
