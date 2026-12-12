@@ -40,6 +40,9 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         com.arcadiagames.tv.data.CrashLog.install(this)
         coil.Coil.setImageLoader(coil.ImageLoader.Builder(this).components { add(coil.decode.SvgDecoder.Factory()) }.crossfade(true).build())
+        com.arcadiagames.tv.data.EsThemeStore.appUsbDirs = runCatching {
+            getExternalFilesDirs(null).filterNotNull().filter { !it.absolutePath.startsWith("/storage/emulated") }
+        }.getOrDefault(emptyList())
         state = AppState(this, lifecycleScope)
         checkCrash()
         state.hasPermission = hasStorageAccess()

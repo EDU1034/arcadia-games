@@ -111,28 +111,55 @@ object EsThemeStore {
     /** Pasta do HyperSpin no HD (definida quando a biblioteca é lida). Os temas vão para lá, não para a memória do Shield. */
     @Volatile var hyperSpinRoot: File? = null
 
+    /** Pastas do app nos HDs/pendrives (Android/data/...): o Android sempre deixa o app gravar nelas. */
+    @Volatile var appUsbDirs: List<File> = emptyList()
+
     private val internalRoot: File get() = File(ArcadiaPaths.root, "esthemes")
-    val root: File get() = hyperSpinRoot?.let { File(it, "Arcadia/temas-batocera") }?.takeIf { d -> d.isDirectory || runCatching { d.mkdirs() }.getOrDefault(false) }
-        ?.takeIf { it.canWrite() } ?: internalRoot
+
+    private fun writable(d: File): Boolean = runCatching {
+        d.mkdirs(); val t = File(d, ".teste"); t.writeText("ok"); t.delete(); true
+    }.getOrDefault(false)
+
+    @Volatile private var cachedRoot: File? = null
+    val root: File get() {
+        cachedRoot?.let { return it }
+        val hs = hyperSpinRoot
+        val r = hs?.let { File(it, "Arcadia/temas-batocera") }?.takeIf { writable(it) }
+            ?: hs?.let { h -> appUsbDirs.firstOrNull { it.absolutePath.startsWith(volumeOf(h) + "/") } }
+                ?.let { File(it, "temas-batocera") }?.takeIf { writable(it) }
+            ?: appUsbDirs.map { File(it, "temas-batocera") }.firstOrNull { writable(it) }
+            ?: internalRoot
+        if (hs != null) cachedRoot = r
+        return r
+    }
+
+    /** "/storage/XXXX-XXXX" do caminho. */
+    private fun volumeOf(f: File): String = f.absolutePath.split('/').take(3).joinToString("/")
+
+    private fun bases(): List<File> = (listOf(root, internalRoot) + appUsbDirs.map { File(it, "temas-batocera") } +
+        listOfNotNull(hyperSpinRoot?.let { File(it, "Arcadia/temas-batocera") })).distinct()
 
     /** Pasta do tema baixado (onde está o theme.xml), no HD ou no aparelho, ou null. */
     fun installedDir(e: Entry): File? {
-        for (base in listOf(root, internalRoot).distinct()) {
+        for (base in bases()) {
             val d = File(base, e.folder)
+            if (!File(d, ".completo").exists()) continue      // download que ficou pela metade
             if (File(d, "theme.xml").exists()) return d
             d.listFiles()?.firstOrNull { File(it, "theme.xml").exists() }?.let { return it }
         }
         return null
     }
 
-    fun delete(e: Entry) { listOf(root, internalRoot).distinct().forEach { File(it, e.folder).deleteRecursively() } }
+    fun delete(e: Entry) { bases().forEach { File(it, e.folder).deleteRecursively() } }
 
     /** Baixa o tema do GitHub do autor e descompacta em Arcadia/esthemes/<pasta>. */
     suspend fun download(e: Entry, onProgress: (Float) -> Unit): File = withContext(Dispatchers.IO) {
         try { downloadTo(root, e, onProgress) }
         catch (t: Throwable) {
-            if (root == internalRoot) throw t
-            File(root, e.folder).deleteRecursively()
+            val failed = root
+            if (failed == internalRoot) throw t
+            File(failed, e.folder).deleteRecursively()
+            cachedRoot = internalRoot
             downloadTo(internalRoot, e, onProgress)   // HD recusou: guarda no aparelho
         }
     }
@@ -189,6 +216,7 @@ object EsThemeStore {
             }
         }
         tmpZip.delete()
+        File(dest, ".completo").writeText("ok")
         onProgress(1f)
         return installedDir(e) ?: error("O tema baixado não tem theme.xml")
     }
