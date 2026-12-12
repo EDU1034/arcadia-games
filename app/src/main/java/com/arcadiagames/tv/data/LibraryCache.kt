@@ -10,7 +10,7 @@ import java.io.File
  * (como o HyperSpin, que não varre o HD toda vez) e confere o HD em segundo plano.
  */
 object LibraryCache {
-    private const val VERSION = 3
+    private const val VERSION = 4
     private fun file(context: Context) = File(context.filesDir, "library_cache.json")
 
     fun save(context: Context, lib: Library) = runCatching {

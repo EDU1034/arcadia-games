@@ -155,7 +155,7 @@ object HyperSpinScanner {
             // Emulador embutido baixado do buildbot do libretro (MAME 0.139, Dreamcast, Saturn, MSX...).
             // Os sistemas que o Arcadia já emula (SNES, PS1...) ficam com o emulador testado;
             // arcade (MAME, CPS, Neo Geo) vai para o MAME 2010 por causa do formato das ROMs.
-            val embedded = embeddedCore(hsName, ini)?.takeIf { mapped == null || it.core == "mame2010" }
+            val embedded = embeddedCore(hsName, ini)?.takeIf { mapped == null || it.core == "fbneo" }
             val builtIn = if (embedded != null) null else mapped
             // Só abre num app separado se não houver emulador embutido para o sistema.
             val launcher: ExternalLauncher? = if (embedded != null || builtIn != null) null else iniLauncher
@@ -172,7 +172,7 @@ object HyperSpinScanner {
             synchronized(lock) { hsToId[hsName.lowercase()] = system.id }
             val extensions = (if (builtIn == null) system.extensions else emptySet())
                 .ifEmpty { builtIn?.extensions ?: DEFAULT_EXT }
-            val arcade = embedded?.core == "mame2010" || iniLauncher?.isMame4droid == true
+            val arcade = embedded?.core == "fbneo" || iniLauncher?.isMame4droid == true
 
             val ownFolder = roots.any { r ->
                 childIgnoreCase(r, "Roms")?.let { childIgnoreCase(it, hsName) }?.let { own ->
@@ -277,9 +277,9 @@ object HyperSpinScanner {
         val arcadeNames = listOf("mame", "classics", "zinc", "capcom cps", "capcom play system", "cave", "shmupmame", "pacmame")
         val neoGeoArcade = n.contains("neo geo") && !n.contains("pocket") && !n.contains(" cd")
         return when {
-            // MAME 2010 = romset 0.139, o mesmo do MAME4droid que o HyperSpin para Android usa.
+            // FinalBurn Neo: o MAME 2010 fechava no primeiro quadro no Shield. O FBNeo roda Neo Geo, CPS e a maior parte do MAME.
             ini?.launcher?.isMame4droid == true || arcadeNames.any { n.contains(it) } || neoGeoArcade ->
-                Embedded("mame2010", setOf("zip", "7z"), biosNote = "Jogos no formato MAME 0.139 (o mesmo do MAME4droid). Neo Geo precisa do neogeo.zip na mesma pasta.")
+                Embedded("fbneo", setOf("zip", "7z"), biosNote = "Arcade pelo FinalBurn Neo. Neo Geo precisa do neogeo.zip na mesma pasta dos jogos.")
             n.contains("dreamcast") || n.contains("naomi") || n.contains("atomiswave") ->
                 Embedded("flycast", setOf("cdi", "gdi", "chd", "cue", "zip", "7z", "lst", "dat"), heavy = true)
             n.contains("saturn") || n.contains("st-v") ->
@@ -318,7 +318,7 @@ object HyperSpinScanner {
             id = slug(hsName), name = hsName, manufacturer = maker, year = 0, bits = "",
             extensions = embedded?.extensions ?: ini?.extensions?.ifEmpty { null } ?: DEFAULT_EXT,
             core = embedded?.core ?: "", color = color, extractZip = false,
-            externalOnly = embedded == null, buildbot = embedded != null,
+            externalOnly = embedded == null, buildbot = embedded != null && embedded.core != "fbneo",
             heavy = embedded?.heavy ?: false, biosNote = embedded?.biosNote,
         )
     }
