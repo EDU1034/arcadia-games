@@ -72,7 +72,7 @@ fun ArcadiaApp(state: AppState, onRequestPermission: () -> Unit) {
                         Screen.Home, Screen.Systems -> when (theme) {
                             UiTheme.ARCADIA -> HubMenuScreen(state)
                             UiTheme.ROLETA -> HsMainMenu(state)
-                            UiTheme.LISTA, UiTheme.GRADE, UiTheme.CARROSSEL -> SystemCarouselScreen(state)
+                            UiTheme.LISTA, UiTheme.GRADE, UiTheme.CARROSSEL, UiTheme.ROLETA_CURVA, UiTheme.FANART -> SystemCarouselScreen(state)
                             UiTheme.STREAMING -> if (screen == Screen.Home) HomeScreen(state) else SystemsScreen(state)
                         }
                         is Screen.System -> when (theme) {
@@ -81,6 +81,8 @@ fun ArcadiaApp(state: AppState, onRequestPermission: () -> Unit) {
                             UiTheme.LISTA -> ListGamesScreen(state, screen.id)
                             UiTheme.GRADE -> GridGamesScreen(state, screen.id)
                             UiTheme.CARROSSEL -> CoverFlowScreen(state, screen.id)
+                            UiTheme.ROLETA_CURVA -> CurvedWheelScreen(state, screen.id)
+                            UiTheme.FANART -> FanartScreen(state, screen.id)
                             UiTheme.STREAMING -> SystemScreen(state, screen.id)
                         }
                         Screen.Settings -> SettingsScreen(state)

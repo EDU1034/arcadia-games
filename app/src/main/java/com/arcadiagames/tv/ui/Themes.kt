@@ -64,6 +64,8 @@ enum class UiTheme(val label: String, val hint: String) {
     LISTA("Lista", "Carrossel de consoles e lista de jogos com ficha (estilo Batocera)"),
     GRADE("Grade de capas", "Mural com as capas de todos os jogos"),
     CARROSSEL("Carrossel de capas", "Capas passando em fila, a escolhida maior no centro"),
+    ROLETA_CURVA("Roleta curva", "Personagem, vídeo no centro e roleta curva de faixas"),
+    FANART("Fanart", "Arte do jogo na tela toda, ficha, vídeo inclinado e caixas"),
     ROLETA("Roleta clássica", "HyperSpin puro: tema inteiro e roleta"),
     STREAMING("Streaming", "Fileiras de capas, como um app de filmes");
 
@@ -443,6 +445,16 @@ private fun ThemeThumb(t: UiTheme, modifier: Modifier) {
             UiTheme.GRADE -> Column(verticalArrangement = Arrangement.spacedBy(3.dp)) { repeat(2) { Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) { repeat(6) { Box(Modifier.size(16.dp, 16.dp).background(bar)) } } } }
             UiTheme.CARROSSEL -> Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
                 repeat(5) { i -> Box(Modifier.size(if (i == 2) 18.dp else 13.dp, if (i == 2) 30.dp else 22.dp).background(if (i == 2) Gold else bar)) }
+            }
+            UiTheme.ROLETA_CURVA -> Row(Modifier.fillMaxSize()) {
+                Box(Modifier.weight(0.25f).fillMaxHeight().background(Color(0xFF7A3A2A)))
+                Box(Modifier.weight(0.45f).fillMaxHeight().padding(3.dp).background(Color(0xFF3A5DA8), RoundedCornerShape(5.dp)))
+                Column(Modifier.weight(0.3f), verticalArrangement = Arrangement.spacedBy(2.dp)) { repeat(5) { i -> Box(Modifier.padding(start = (kotlin.math.abs(i - 2) * 4).dp).fillMaxWidth().height(6.dp).background(if (i == 2) Color.White else bar, RoundedCornerShape(3.dp))) } }
+            }
+            UiTheme.FANART -> Box(Modifier.fillMaxSize().background(Color(0xFF2A4A3A))) {
+                Column(Modifier.padding(2.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) { Box(Modifier.size(30.dp, 5.dp).background(Gold)); Box(Modifier.size(40.dp, 3.dp).background(bar)); Box(Modifier.size(40.dp, 3.dp).background(bar)) }
+                Box(Modifier.align(Alignment.TopEnd).size(32.dp, 22.dp).graphicsLayer { rotationZ = 4f }.background(Color(0xFF3A5DA8)))
+                Row(Modifier.align(Alignment.BottomStart), horizontalArrangement = Arrangement.spacedBy(2.dp)) { repeat(7) { i -> Box(Modifier.size(9.dp, if (i == 1) 14.dp else 11.dp).background(if (i == 1) Gold else bar)) } }
             }
             UiTheme.ROLETA -> Row(Modifier.fillMaxSize()) {
                 Box(Modifier.weight(0.65f).fillMaxHeight().background(Color(0xFF5A2A6A)))
