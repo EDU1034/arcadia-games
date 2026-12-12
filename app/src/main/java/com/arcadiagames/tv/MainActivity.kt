@@ -38,7 +38,22 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        com.arcadiagames.tv.data.CrashLog.install(this)
         state = AppState(this, lifecycleScope)
+        // Se o app fechou da última vez, mostra o motivo (para corrigir).
+        val crash = com.arcadiagames.tv.data.CrashLog.take(this)
+        val crashedGame = com.arcadiagames.tv.data.CrashLog.takeGame(this)
+        if (crash != null || crashedGame != null) {
+            android.app.AlertDialog.Builder(this)
+                .setTitle(if (crashedGame != null) "O jogo \"$crashedGame\" fechou" else "O Arcadia fechou")
+                .setMessage(
+                    (crash?.lines()?.take(14)?.joinToString("\n")
+                        ?: "O emulador fechou ao abrir o jogo (sem mensagem de erro).") +
+                        "\n\nTire uma foto desta tela e mande para o suporte. Também foi salvo em Arcadia/erro.txt."
+                )
+                .setPositiveButton("OK", null)
+                .show()
+        }
         state.hasPermission = hasStorageAccess()
         val filter = IntentFilter().apply {
             addAction(Intent.ACTION_MEDIA_MOUNTED)

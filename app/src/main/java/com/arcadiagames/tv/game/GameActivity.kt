@@ -59,8 +59,10 @@ class GameActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        com.arcadiagames.tv.data.CrashLog.install(this)
+        com.arcadiagames.tv.data.CrashLog.markGame(this, intent.getStringExtra(EXTRA_TITLE).orEmpty())
         hideSystemBars()
-        DeviceProfile.tuneGameWindow(this)
+        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
         val system = intent.getStringExtra(EXTRA_SYSTEM)?.let { id ->
             Systems.byId(id) ?: intent.getStringExtra(EXTRA_CORE)?.let { core ->
@@ -100,7 +102,6 @@ class GameActivity : ComponentActivity() {
         }
         lifecycle.addObserver(view)
         retroView = view
-        applyScreenSize()
 
         val root = FrameLayout(this)
         root.addView(view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
@@ -122,6 +123,7 @@ class GameActivity : ComponentActivity() {
             view.getGLRetroEvents().first { it is GLRetroView.GLRetroEvents.FrameRendered }
             gameStarted = true
             GameSettings.launchOk(this@GameActivity)
+            com.arcadiagames.tv.data.CrashLog.gameOk(this@GameActivity)
             val fresh = intent.getBooleanExtra(EXTRA_FRESH, false) || crashFallback
             val state = if (fresh) null else withContext(Dispatchers.IO) { saves.readState() }
             if (state != null) {
@@ -129,6 +131,7 @@ class GameActivity : ComponentActivity() {
             }
             loadingLabel?.let { root.removeView(it) }
             loadingLabel = null
+            runCatching { applyScreenSize() }
         }
     }
 
@@ -141,6 +144,7 @@ class GameActivity : ComponentActivity() {
             else -> "Ocorreu um erro no emulador."
         }
         Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
+        com.arcadiagames.tv.data.CrashLog.gameOk(this)
         if (code != GLRetroView.ERROR_SERIALIZATION) {
             // Erro de imagem: volta para o filtro simples na próxima vez.
             if (code == GLRetroView.ERROR_GL_NOT_COMPATIBLE) GameSettings.setFilter(this, systemId, VideoFilter.PIXELS)
