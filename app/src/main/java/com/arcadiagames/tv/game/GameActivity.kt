@@ -386,21 +386,53 @@ class GameActivity : ComponentActivity() {
             } else {
                 val held = android.os.SystemClock.uptimeMillis() - (shortPressDown[code] ?: 0L)
                 if (held < 150) {
-                    window.decorView.postDelayed({ retroView?.onKeyUp(code, event) }, 150 - held)
+                    val port = portFor(event)
+                    window.decorView.postDelayed({ retroView?.sendKeyEvent(KeyEvent.ACTION_UP, retroKey(code), port) }, 150 - held)
                     return true
                 }
             }
         }
-        val handled = when (event.action) {
-            KeyEvent.ACTION_DOWN -> view.onKeyDown(code, event)
-            KeyEvent.ACTION_UP -> view.onKeyUp(code, event)
-            else -> false
+        // Botões do jogo vão direto para o emulador, no jogador escolhido pela ordem em que cada controle
+        // foi usado (o primeiro controle que apertar é o jogador 1). Antes o jogador vinha do número que o
+        // Android dá ao controle: com o controle do Shield ligado junto, o do PS4 virava o jogador 2.
+        if (KeyEvent.isGamepadButton(code) || code in DPAD_KEYS) {
+            if (event.action == KeyEvent.ACTION_DOWN || event.action == KeyEvent.ACTION_UP) {
+                if (event.repeatCount == 0) view.sendKeyEvent(event.action, retroKey(code), portFor(event))
+            }
+            return true
         }
-        return handled || super.dispatchKeyEvent(event)
+        return super.dispatchKeyEvent(event)
+    }
+
+    private val DPAD_KEYS = setOf(KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT)
+
+    /** Tecla do Android -> tecla que o emulador entende (a mesma conversão que ele faz sozinho). */
+    private fun retroKey(code: Int): Int = com.swordfish.libretrodroid.gamepad.GamepadsManager.getGamepadKeyEvent(code)
+
+    /** deviceId -> jogador (0 = jogador 1), na ordem em que cada controle foi usado. */
+    private val ports = HashMap<Int, Int>()
+    private var lastPort = 0
+    private fun isPad(d: android.view.InputDevice?): Boolean =
+        d != null && (d.sources and (android.view.InputDevice.SOURCE_GAMEPAD or android.view.InputDevice.SOURCE_JOYSTICK)) != 0
+
+    private fun portFor(e: android.view.InputEvent): Int {
+        // Botão que chega por um aparelho que não é controle (ex.: o Options do PS4 no Shield): vai para o último controle usado.
+        if (!isPad(e.device)) return lastPort
+        val p = ports.getOrPut(e.deviceId) { ports.size.coerceAtMost(3) }
+        lastPort = p
+        return p
     }
 
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
-        retroView?.onGenericMotionEvent(event)
+        val view = retroView ?: return true
+        if (event.isFromSource(android.view.InputDevice.SOURCE_JOYSTICK) && event.action == MotionEvent.ACTION_MOVE) {
+            val port = portFor(event)
+            view.sendMotionEvent(GLRetroView.MOTION_SOURCE_DPAD, event.getAxisValue(MotionEvent.AXIS_HAT_X), event.getAxisValue(MotionEvent.AXIS_HAT_Y), port)
+            view.sendMotionEvent(GLRetroView.MOTION_SOURCE_ANALOG_LEFT, event.getAxisValue(MotionEvent.AXIS_X), event.getAxisValue(MotionEvent.AXIS_Y), port)
+            view.sendMotionEvent(GLRetroView.MOTION_SOURCE_ANALOG_RIGHT, event.getAxisValue(MotionEvent.AXIS_Z), event.getAxisValue(MotionEvent.AXIS_RZ), port)
+            return true
+        }
+        view.onGenericMotionEvent(event)
         return true
     }
 
