@@ -18,9 +18,12 @@ class EsThemeTest {
                     val m = EsThemeParser.load(zip, sys, sys.uppercase(), sys.uppercase())
                     val dt = System.currentTimeMillis() - t0
                     println("== $sys: $dt ms · views=" + m.views.mapValues { it.value.size })
-                    for (vn in listOf("system", "detailed", "video")) {
-                        val v = m.views[vn] ?: continue
-                        println("   [$vn] " + v.values.take(30).joinToString { e ->
+                    println("   default=${m.defaultView} inherits=${m.inherits.entries.take(6)}")
+                    val chosen = mapOf("system" to m.view("system"), "jogos" to m.view("video", "detailed", "basic"))
+                    for ((vn, v) in chosen) {
+                        if (v == null) { println("   [$vn] (nenhuma)"); continue }
+                        val imgs = v.values.count { it.paths.isNotEmpty() }
+                        println("   [$vn] ${v.size} elementos, $imgs imagens: " + v.values.take(30).joinToString { e ->
                             "${e.type}:${e.name}" + (if (e.paths.isNotEmpty()) "=img" else "") + (e.props["pos"]?.let { "@$it" } ?: "")
                         })
                     }

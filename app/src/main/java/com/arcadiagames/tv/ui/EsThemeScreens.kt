@@ -242,12 +242,36 @@ private fun EsCanvas(
     }
 }
 
+/** Estado do tema: carregando, pronto ou com erro (aí o app mostra o tema Arcadia no lugar). */
+private sealed interface EsLoad {
+    data object Loading : EsLoad
+    data class Ok(val model: EsThemeModel) : EsLoad
+    data class Failed(val why: String) : EsLoad
+}
+
 @Composable
-private fun rememberEsModel(dir: File, esSys: String, name: String): EsThemeModel? {
-    val m by produceState<EsThemeModel?>(null, dir, esSys) {
-        value = withContext(Dispatchers.IO) { runCatching { EsThemeParser.load(dir, esSys, name, name) }.getOrNull() }
+private fun rememberEsLoad(dir: File, esSys: String, name: String): EsLoad {
+    val m by produceState<EsLoad>(EsLoad.Loading, dir, esSys) {
+        value = withContext(Dispatchers.IO) {
+            runCatching { EsThemeParser.load(dir, esSys, name, name) }
+                .fold({ EsLoad.Ok(it) }, { EsLoad.Failed(it.message ?: it.javaClass.simpleName) })
+        }
     }
     return m
+}
+
+@Composable
+private fun rememberEsModel(dir: File, esSys: String, name: String): EsThemeModel? =
+    (rememberEsLoad(dir, esSys, name) as? EsLoad.Ok)?.model
+
+@Composable
+private fun EsLoadingBox(text: String) {
+    Box(Modifier.fillMaxSize().background(Color(0xFF0C0C14)), contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(text, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Text("Temas grandes demoram um pouco só na primeira vez.", color = Color(0xFF9090A4), fontSize = 13.sp)
+        }
+    }
 }
 
 // ---------------------------------------------------------------- tela de consoles do tema
@@ -261,7 +285,8 @@ fun EsSystemScreen(state: AppState) {
     var index by remember { mutableIntStateOf(state.hsMenuIndex.coerceIn(0, entries.lastIndex)) }
     val e = entries[index]
     val esSys = EsThemeParser.esSystem(Systems.byId(e.id), e.id)
-    val model = rememberEsModel(dir, esSys, e.name)
+    val load = rememberEsLoad(dir, esSys, e.name)
+    val model = (load as? EsLoad.Ok)?.model
     val games = remember(e.id, state.library, state.favorites) { state.gamesFor(e.id) }
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { delay(60); runCatching { focus.requestFocus() } }
@@ -286,7 +311,14 @@ fun EsSystemScreen(state: AppState) {
                 }
             },
     ) {
-        if (view == null) { if (model != null) SystemCarouselScreen(state); return@Box }
+        if (view == null) {
+            when (load) {
+                EsLoad.Loading -> EsLoadingBox("Carregando o tema…")
+                is EsLoad.Failed -> { LaunchedEffect(Unit) { state.showMessage("O tema não abriu (${load.why}). Mostrando o tema Arcadia.") }; SystemCarouselScreen(state) }
+                is EsLoad.Ok -> SystemCarouselScreen(state)   // o tema não tem tela de consoles
+            }
+            return@Box
+        }
         EsCanvas(dir, view.values.filter { it.name != "logo" }, state, null, state.library.systemLogos[e.id], e.name, games.size) { el, r ->
             if (el.type != "carousel") return@EsCanvas
             val vertical = (el.props["type"] ?: "horizontal").startsWith("vertical")
@@ -335,7 +367,8 @@ fun EsGamesScreen(state: AppState, systemId: String) {
     if (games.isEmpty()) { CenterMessage("Nenhum jogo aqui ainda", "Volte e escolha outro console."); return }
     val entry = state.menuEntries().firstOrNull { it.id == systemId }
     val esSys = EsThemeParser.esSystem(Systems.byId(systemId), systemId)
-    val model = rememberEsModel(dir, esSys, entry?.name ?: systemId)
+    val load = rememberEsLoad(dir, esSys, entry?.name ?: systemId)
+    val model = (load as? EsLoad.Ok)?.model
     var index by remember(systemId) { mutableIntStateOf((state.hsGameIndex[systemId] ?: 0).coerceIn(0, games.lastIndex)) }
     val g = games[index.coerceIn(0, games.lastIndex)]
     val focus = remember { FocusRequester() }
@@ -363,7 +396,10 @@ fun EsGamesScreen(state: AppState, systemId: String) {
                 }
             },
     ) {
-        if (view == null) { if (model != null) ListGamesScreen(state, systemId); return@Box }
+        if (view == null) {
+            if (load == EsLoad.Loading) EsLoadingBox("Carregando o tema…") else ListGamesScreen(state, systemId)
+            return@Box
+        }
         LaunchedEffect(g.id, g.cover) { if (g.cover == null) state.requestCover(g) }
         EsCanvas(dir, view.values, state, g, entry?.logo, entry?.name ?: "", games.size) { el, r ->
             if (el.type != "textlist") return@EsCanvas

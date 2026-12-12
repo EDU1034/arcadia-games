@@ -213,13 +213,11 @@ object EsThemeStore {
         val base = cacheDir ?: return null
         val out = File(base, zip.nameWithoutExtension + "/" + entry.replace(Regex("[^A-Za-z0-9._/-]"), "_"))
         if (out.isFile && out.length() > 0) return out
-        java.util.zip.ZipFile(zip).use { z ->
-            val en = z.getEntry(entry) ?: return null
-            out.parentFile?.mkdirs()
-            val tmp = File(out.parentFile, out.name + ".tmp")
-            z.getInputStream(en).use { i -> tmp.outputStream().use { i.copyTo(it) } }
-            tmp.renameTo(out)
-        }
+        val input = EsThemeParser.open(zip, entry) ?: return null
+        out.parentFile?.mkdirs()
+        val tmp = File(out.parentFile, out.name + ".tmp")
+        input.use { i -> tmp.outputStream().use { i.copyTo(it) } }
+        tmp.renameTo(out)
         out
     }.getOrNull()
 }
@@ -232,8 +230,26 @@ class EsElem(val type: String, val name: String, val extra: Boolean, val order: 
 }
 
 /** Tema carregado para um sistema: views -> elementos. [zip] = arquivo do tema. */
-class EsThemeModel(val zip: File, val views: Map<String, LinkedHashMap<String, EsElem>>) {
-    fun view(vararg names: String): LinkedHashMap<String, EsElem>? = names.firstNotNullOfOrNull { views[it]?.takeIf { v -> v.isNotEmpty() } }
+class EsThemeModel(
+    val zip: File,
+    val views: Map<String, LinkedHashMap<String, EsElem>>,
+    /** customView -> view de onde ela herda (Batocera). */
+    val inherits: Map<String, String> = emptyMap(),
+    val defaultView: String? = null,
+) {
+    /** A primeira view pedida que existir; para a lista de jogos usa também a view própria do tema (customView). */
+    fun view(vararg names: String): LinkedHashMap<String, EsElem>? {
+        names.firstNotNullOfOrNull { views[it]?.takeIf { v -> v.isNotEmpty() } }?.let { return it }
+        if (names.any { it == "system" }) return null
+        // tema com views próprias (ex.: Fanartstar): junta a view base com a própria
+        val custom = (listOfNotNull(defaultView) + inherits.keys).firstOrNull { views[it]?.isNotEmpty() == true } ?: return null
+        val merged = LinkedHashMap<String, EsElem>()
+        var chain = custom; val seen = HashSet<String>()
+        val order = ArrayList<String>()
+        while (seen.add(chain)) { order.add(0, chain); chain = inherits[chain] ?: break }
+        order.forEach { v -> views[v]?.let { merged.putAll(it) } }
+        return merged.takeIf { it.isNotEmpty() }
+    }
 }
 
 /** Lê o theme.xml do EmulationStation (Batocera) direto do zip: includes, variáveis, subsets e condições. */
@@ -267,15 +283,36 @@ object EsThemeParser {
         }
     }
 
+    /** Zip aberto uma vez só (temas grandes como o Fanartstar têm milhares de arquivos). */
+    private class ZipIndex(val file: File) {
+        val zip = java.util.zip.ZipFile(file)
+        val names: Map<String, String> = zip.entries().asSequence().filter { !it.isDirectory }.associate { it.name.lowercase() to it.name }
+        val prefix: String = names.values.filter { it.endsWith("theme.xml") }.minByOrNull { it.count { c -> c == '/' } }?.substringBeforeLast('/', "") ?: ""
+    }
+    private val indexes = HashMap<String, ZipIndex>()
+    private fun index(zip: File): ZipIndex = synchronized(indexes) {
+        indexes[zip.absolutePath]?.takeIf { it.file.length() == zip.length() } ?: ZipIndex(zip).also { indexes[zip.absolutePath] = it }
+    }
+
     fun load(zip: File, systemTheme: String, systemName: String, systemFullName: String): EsThemeModel {
         val key = zip.absolutePath + "|" + systemTheme
         synchronized(cache) { cache[key]?.let { return it } }
-        val m = java.util.zip.ZipFile(zip).use { z -> Loader(zip, z, systemTheme, systemName, systemFullName).load() }
+        val ix = index(zip)
+        val m = Loader(zip, ix.zip, ix.names, ix.prefix, systemTheme, systemName, systemFullName).load()
         synchronized(cache) { cache[key] = m }
         return m
     }
 
-    fun clearCache() = synchronized(cache) { cache.clear() }
+    /** Lê um arquivo de dentro do zip do tema. */
+    fun open(zip: File, entry: String): java.io.InputStream? = runCatching {
+        val ix = index(zip); val en = ix.zip.getEntry(entry) ?: return null
+        ix.zip.getInputStream(en)
+    }.getOrNull()
+
+    fun clearCache() {
+        synchronized(cache) { cache.clear() }
+        synchronized(indexes) { indexes.values.forEach { runCatching { it.zip.close() } }; indexes.clear() }
+    }
 
     /** Junta "a/b" + "./../c/d.png" = "a/c/d.png". */
     fun join(base: String, rel: String): String {
@@ -289,7 +326,10 @@ object EsThemeParser {
         return parts.joinToString("/")
     }
 
-    private class Loader(val zipFile: File, val zip: java.util.zip.ZipFile, val sys: String, sysName: String, sysFull: String) {
+    private class Loader(
+        val zipFile: File, val zip: java.util.zip.ZipFile, val names: Map<String, String>, val prefix: String,
+        val sys: String, sysName: String, sysFull: String,
+    ) {
         val vars = HashMap<String, String>().apply {
             put("system.theme", sys); put("system.name", sysName); put("system.fullName", sysFull)
             put("lang", "pt"); put("screen.width", "1920"); put("screen.height", "1080"); put("screen.ratio", "16/9")
@@ -300,17 +340,17 @@ object EsThemeParser {
         val views = LinkedHashMap<String, LinkedHashMap<String, EsElem>>()
         var order = 0
         val visited = HashSet<String>()
-        /** nome em minúsculas -> nome real (temas feitos no Windows erram maiúsculas). */
-        val names: Map<String, String> = zip.entries().asSequence().filter { !it.isDirectory }.associate { it.name.lowercase() to it.name }
-        /** Pasta raiz do tema dentro do zip ("repo-branch/"). */
-        val prefix: String = names.values.filter { it.endsWith("theme.xml") }.minByOrNull { it.count { c -> c == '/' } }?.substringBeforeLast('/', "") ?: ""
 
         fun find(path: String): String? = names[path.lowercase()]
 
+        val inherits = HashMap<String, String>()
+        var defaultView: String? = null
+
         fun load(): EsThemeModel {
+            vars["themePath"] = "/" + prefix
             val start = find(join(prefix, "$sys/theme.xml")) ?: find(join(prefix, "theme.xml"))
             if (start != null) processFile(start)
-            return EsThemeModel(zipFile, views)
+            return EsThemeModel(zipFile, views, inherits, defaultView)
         }
 
         fun resolve(s: String): String {
@@ -325,8 +365,14 @@ object EsThemeParser {
             if (!visited.add(entry) || visited.size > 400) return
             val en = zip.getEntry(entry) ?: return
             val doc = runCatching {
-                zip.getInputStream(en).use { DocumentBuilderFactory.newInstance().apply { isNamespaceAware = false; isValidating = false }.newDocumentBuilder().parse(it) }
+                // temas às vezes têm "&" solto (ex.: "a && b"): conserta antes de ler
+                val text = zip.getInputStream(en).use { it.readBytes().toString(Charsets.UTF_8) }
+                    .replace(Regex("&(?!(amp|lt|gt|quot|apos|#[0-9]+|#x[0-9a-fA-F]+);)"), "&amp;")
+                DocumentBuilderFactory.newInstance().apply { isNamespaceAware = false; isValidating = false }.newDocumentBuilder()
+                    .apply { setErrorHandler(null) }
+                    .parse(org.xml.sax.InputSource(java.io.StringReader(text)))
             }.getOrNull() ?: return
+            doc.documentElement.getAttribute("defaultView").takeIf { it.isNotBlank() && defaultView == null }?.let { defaultView = it }
             processChildren(doc.documentElement, entry.substringBeforeLast('/', ""))
         }
 
@@ -378,6 +424,10 @@ object EsThemeParser {
                     }
                     "variables" -> for (v in children(c)) if (ok(v)) vars[v.tagName] = resolve(v.textContent ?: "")
                     "view" -> processView(c, base)
+                    "customView" -> {
+                        c.getAttribute("inherits").takeIf { it.isNotBlank() }?.let { inh -> c.getAttribute("name").split(',').forEach { inherits[it.trim()] = inh.trim() } }
+                        processView(c, base)
+                    }
                     "feature" -> processChildren(c, base)
                     else -> Unit
                 }
