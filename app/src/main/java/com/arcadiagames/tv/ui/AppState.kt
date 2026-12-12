@@ -85,6 +85,13 @@ class AppState(private val context: Context, private val scope: CoroutineScope) 
 
     val hyperSpinStyle: Boolean get() = uiTheme != UiTheme.STREAMING
 
+    /** Botão Share nos menus: passa para o próximo tema. */
+    fun cycleTheme() {
+        val all = UiTheme.entries
+        changeTheme(all[(all.indexOf(uiTheme) + 1) % all.size])
+        showMessage("Tema: ${uiTheme.label}")
+    }
+
     // ---------------- favoritos e estatísticas de jogo
     private val statsPrefs = context.getSharedPreferences("arcadia_stats", android.content.Context.MODE_PRIVATE)
     var favorites by mutableStateOf(statsPrefs.getStringSet("favorites", emptySet())!!.toSet())

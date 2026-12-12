@@ -59,7 +59,15 @@ fun ArcadiaApp(state: AppState, onRequestPermission: () -> Unit) {
     BackHandler(enabled = state.scrape != null) { state.cancelScrape() }
     BackHandler(enabled = state.scrape == null && state.stack.size > 1) { state.back() }
 
-    Box(Modifier.fillMaxSize().background(ArcadiaColors.Background)) {
+    Box(
+        Modifier.fillMaxSize().background(ArcadiaColors.Background)
+            .onPreviewKeyEvent { e ->
+                // Share (Select) nos menus: troca o tema
+                if (e.type == KeyEventType.KeyDown && e.key == Key.ButtonSelect && state.current != Screen.Settings && !state.library.isEmpty) {
+                    state.cycleTheme(); true
+                } else false
+            },
+    ) {
         when {
             !state.hasPermission -> PermissionScreen(onRequestPermission)
             // Só mostra "carregando" na primeira vez (sem biblioteca salva); depois abre na hora.
@@ -549,7 +557,7 @@ fun SettingsScreen(state: AppState) {
                 OutlinedTextField(
                     value = user, onValueChange = { user = it }, singleLine = true,
                     label = { Text("Usuário do ScreenScraper") }, colors = fieldColors,
-                    modifier = Modifier.fillMaxWidth().focusRequester(first),
+                    modifier = Modifier.fillMaxWidth(),
                 )
                 OutlinedTextField(
                     value = pass, onValueChange = { pass = it }, singleLine = true,

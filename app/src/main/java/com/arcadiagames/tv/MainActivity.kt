@@ -40,22 +40,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         com.arcadiagames.tv.data.CrashLog.install(this)
         state = AppState(this, lifecycleScope)
-        // Se o app fechou da última vez, mostra o motivo (para corrigir).
-        val crash = com.arcadiagames.tv.data.CrashLog.take(this)
-        val crashedGame = com.arcadiagames.tv.data.CrashLog.takeGame(this)
-        if (crash != null || crashedGame != null) {
-            val log = com.arcadiagames.tv.data.CrashLog.logcatTail()
-            runCatching { java.io.File(com.arcadiagames.tv.data.ArcadiaPaths.root, "erro.txt").writeText((crash ?: "") + "\n--- registro ---\n" + log) }
-            android.app.AlertDialog.Builder(this)
-                .setTitle(if (crashedGame != null) "O jogo \"$crashedGame\" fechou" else "O Arcadia fechou")
-                .setMessage(
-                    (crash?.lines()?.take(10)?.joinToString("\n")
-                        ?: ("O emulador fechou durante o jogo.\n" + log.lines().takeLast(8).joinToString("\n"))) +
-                        "\n\nTire uma foto desta tela e mande para o suporte. Também foi salvo em Arcadia/erro.txt."
-                )
-                .setPositiveButton("OK", null)
-                .show()
-        }
+        checkCrash()
         state.hasPermission = hasStorageAccess()
         val filter = IntentFilter().apply {
             addAction(Intent.ACTION_MEDIA_MOUNTED)
@@ -85,6 +70,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        window.decorView.postDelayed({ if (!isFinishing) checkCrash() }, 800)
         state.hasPermission = hasStorageAccess()
         state.onResumed()
     }
@@ -125,5 +111,24 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         private const val REQUEST_STORAGE = 10
+    }
+
+    /** Se o jogo (ou o app) fechou sem querer, mostra o motivo para corrigir. */
+    private fun checkCrash() {
+        val crash = com.arcadiagames.tv.data.CrashLog.take(this)
+        val crashedGame = com.arcadiagames.tv.data.CrashLog.takeGame(this)
+        if (crash != null || crashedGame != null) {
+            val log = com.arcadiagames.tv.data.CrashLog.logcatTail()
+            runCatching { java.io.File(com.arcadiagames.tv.data.ArcadiaPaths.root, "erro.txt").writeText((crash ?: "") + "\n--- registro ---\n" + log) }
+            android.app.AlertDialog.Builder(this)
+                .setTitle(if (crashedGame != null) "O jogo \"$crashedGame\" fechou" else "O Arcadia fechou")
+                .setMessage(
+                    (crash?.lines()?.take(10)?.joinToString("\n")
+                        ?: ("O emulador fechou durante o jogo.\n" + log.lines().takeLast(8).joinToString("\n"))) +
+                        "\n\nTire uma foto desta tela e mande para o suporte. Também foi salvo em Arcadia/erro.txt."
+                )
+                .setPositiveButton("OK", null)
+                .show()
+        }
     }
 }

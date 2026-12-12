@@ -31,14 +31,17 @@ object CrashLog {
 
     /** Últimas linhas do registro do Android deste app (mostra erros do emulador, que não passam pelo Java). */
     fun logcatTail(): String = runCatching {
-        val p = Runtime.getRuntime().exec(arrayOf("logcat", "-d", "-t", "600", "-v", "brief"))
-        val lines = p.inputStream.bufferedReader().readLines()
-        val key = lines.filter { l ->
-            l.contains("Fatal signal") || l.contains("FATAL") || l.contains("libretro", true) || l.contains("AndroidRuntime") ||
-                l.contains("SIGSEGV") || l.contains("SIGABRT") || l.contains("Abort message") || l.contains("LibretroDroid", true) ||
-                l.contains("lowmemorykiller", true) || l.contains("OutOfMemory")
-        }
-        (if (key.isNotEmpty()) key else lines).takeLast(25).joinToString("\n")
+        fun read(vararg args: String) = runCatching {
+            Runtime.getRuntime().exec(arrayOf("logcat", "-d", "-v", "brief") + args).inputStream.bufferedReader().readLines()
+        }.getOrDefault(emptyList())
+        val crash = read("-b", "crash")
+        val main = read("-t", "3000")
+        // Linhas que dizem por que fechou (sem as mensagens normais do MAME)
+        val important = Regex("Fatal signal|SIGSEGV|SIGABRT|SIGBUS|Abort message|FATAL EXCEPTION|AndroidRuntime|backtrace|#0[0-9] pc|" +
+            "OutOfMemory|lowmemory|Out of memory|GL error|EGL|libretrodroid|signal [0-9]+|Process .* has died|Killing", RegexOption.IGNORE_CASE)
+        val key = (crash + main).filter { important.containsMatchIn(it) && !it.contains("Libretro Core") }
+        val text = if (key.isNotEmpty()) key.takeLast(30) else main.filter { !it.contains("Libretro Core") }.takeLast(30)
+        text.joinToString("\n")
     }.getOrDefault("")
 
     /** Erro da última vez (e apaga), ou null. */
@@ -48,11 +51,18 @@ object CrashLog {
     }.getOrNull()
 
     /** Marca que um jogo vai abrir; se o app morrer no meio (erro no emulador), a próxima abertura avisa. */
-    fun markGame(c: Context, title: String) = c.getSharedPreferences("crash", 0).edit().putString("game", title).commit()
-    fun gameOk(c: Context) = c.getSharedPreferences("crash", 0).edit().remove("game").apply()
-    fun takeGame(c: Context): String? {
-        val p = c.getSharedPreferences("crash", 0); val g = p.getString("game", null)
-        if (g != null) p.edit().remove("game").apply()
-        return g
-    }
+    private fun gameFile(c: Context) = File(c.filesDir, "game_running.txt")
+    fun markGame(c: Context, title: String) = runCatching { gameFile(c).writeText(title + "\n" + android.os.Process.myPid()) }
+    fun gameOk(c: Context) = runCatching { gameFile(c).delete() }
+    /** Jogo que estava aberto e não terminou normalmente (se o processo do jogo já morreu). */
+    fun takeGame(c: Context): String? = runCatching {
+        val f = gameFile(c)
+        if (!f.exists()) return null
+        val lines = f.readLines()
+        val pid = lines.getOrNull(1)?.toIntOrNull()
+        // processo do jogo ainda vivo: não é queda
+        if (pid != null && File("/proc/$pid").exists()) return null
+        f.delete()
+        lines.firstOrNull().orEmpty()
+    }.getOrNull()
 }

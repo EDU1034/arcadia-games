@@ -407,12 +407,15 @@ fun CoverFlowScreen(state: AppState, systemId: String) {
 
 @Composable
 fun ThemePicker(state: AppState) {
+    val selFocus = remember { FocusRequester() }
+    // Configurações abre já com o foco no tema atual
+    LaunchedEffect(Unit) { delay(250); runCatching { selFocus.requestFocus() } }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Tema", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        Text("Tema  (${UiTheme.entries.size} opções — ←→ para escolher, A para usar; no menu, o botão Share também troca)", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
         LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(vertical = 6.dp)) {
             itemsIndexed(UiTheme.entries.toList()) { _, t ->
                 val sel = state.uiTheme == t
-                FocusBox(Modifier.width(190.dp).height(118.dp), onClick = { state.changeTheme(t) }) { focused ->
+                FocusBox(Modifier.width(190.dp).height(118.dp).then(if (sel) Modifier.focusRequester(selFocus) else Modifier), onClick = { state.changeTheme(t) }) { focused ->
                     Column(
                         Modifier.fillMaxSize().background(if (sel) ArcadiaColors.Accent.copy(alpha = 0.45f) else Color(0x22FFFFFF))
                             .border(if (sel) 2.dp else 0.dp, if (sel) Gold else Color.Transparent, RoundedCornerShape(10.dp)).padding(12.dp),
