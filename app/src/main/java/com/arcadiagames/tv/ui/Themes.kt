@@ -76,7 +76,8 @@ private val Gold = Color(0xFFD6B46E)
 
 /** Botões do rodapé, sempre à vista. */
 @Composable
-fun ButtonBar(vararg items: Pair<String, String>, modifier: Modifier = Modifier) {
+fun ButtonBar(vararg keysAndLabels: String, modifier: Modifier = Modifier) {
+    val items = keysAndLabels.toList().chunked(2).filter { it.size == 2 }.map { it[0] to it[1] }
     Row(
         modifier.fillMaxWidth().background(Color(0xF0080810)).padding(horizontal = 24.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically,

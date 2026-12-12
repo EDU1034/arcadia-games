@@ -134,7 +134,7 @@ class AppState(private val context: Context, private val scope: CoroutineScope) 
         "col_top" -> library.all.filter { playCount(it.id) > 0 }.sortedByDescending { playCount(it.id) }.take(50)
         else -> library.games(id)
     }
-        private set
+
     fun changeStyle(on: Boolean) = changeTheme(if (on) UiTheme.ARCADIA else UiTheme.STREAMING)
     var hsMenuIndex = 0
     val hsGameIndex = HashMap<String, Int>()
