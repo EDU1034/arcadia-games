@@ -162,7 +162,7 @@ private fun rememberSpin(index: Int): Float {
 
 @Composable
 private fun CurvedHints(items: List<Pair<String, String>>, modifier: Modifier) {
-    Row(modifier, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+    Row(modifier.background(Color(0xB0000000), RoundedCornerShape(14.dp)).padding(horizontal = 14.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
         items.forEach { (k, t) ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(k, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold); Spacer(Modifier.width(5.dp))
