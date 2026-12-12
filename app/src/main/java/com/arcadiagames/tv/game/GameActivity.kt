@@ -311,6 +311,8 @@ class GameActivity : ComponentActivity() {
         super.onStop()
     }
 
+    private val shortPressDown = HashMap<Int, Long>()
+
     override fun dispatchKeyEvent(original: KeyEvent): Boolean {
         // Botões trocados no menu de controle (o resto segue o padrão do PS4).
         // No Shield o Options do PS4 pode chegar como "Menu": vira o Start do jogo.
@@ -347,6 +349,19 @@ class GameActivity : ComponentActivity() {
         }
 
         val view = retroView ?: return super.dispatchKeyEvent(event)
+        // Start/Select: o Shield às vezes manda "apertou e soltou" no mesmo instante (o Options chega como Menu).
+        // O jogo de console lê o botão quadro a quadro e não vê um toque tão curto: segura pelo menos 150 ms.
+        if (code == KeyEvent.KEYCODE_BUTTON_START || code == KeyEvent.KEYCODE_BUTTON_SELECT) {
+            if (down) {
+                if (event.repeatCount == 0) shortPressDown[code] = android.os.SystemClock.uptimeMillis()
+            } else {
+                val held = android.os.SystemClock.uptimeMillis() - (shortPressDown[code] ?: 0L)
+                if (held < 150) {
+                    window.decorView.postDelayed({ retroView?.onKeyUp(code, event) }, 150 - held)
+                    return true
+                }
+            }
+        }
         val handled = when (event.action) {
             KeyEvent.ACTION_DOWN -> view.onKeyDown(code, event)
             KeyEvent.ACTION_UP -> view.onKeyUp(code, event)
