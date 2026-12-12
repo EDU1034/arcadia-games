@@ -46,7 +46,7 @@ class GameActivity : ComponentActivity() {
     private var startDown = false
     private var loadingLabel: TextView? = null
     private var systemId: String = ""
-    private var controlMap: Map<Int, Int> = emptyMap()
+    private var padMaps: Map<Pad, Map<Int, PadAction>> = emptyMap()
     private var crashFallback = false
     private var speed = 1
     /** Últimos estados do jogo (1 por segundo) para "voltar no tempo". */
@@ -91,7 +91,7 @@ class GameActivity : ComponentActivity() {
 
         saves = SaveStore(system, File(originalPath))
         systemId = system.id
-        controlMap = GameSettings.controlMap(this)
+        padMaps = Pad.entries.associateWith { GameSettings.padMap(this, it) }
         val coreFile = CoreManager(this).coreFile(system)
         currentCore = system.core
         com.arcadiagames.tv.data.CrashLog.markGame(
@@ -243,7 +243,7 @@ class GameActivity : ComponentActivity() {
     private fun applySettings() {
         retroView?.shader = GameSettings.filter(this, systemId).shader()
         applyScreenSize()
-        controlMap = GameSettings.controlMap(this)
+        padMaps = Pad.entries.associateWith { GameSettings.padMap(this, it) }
     }
 
     /** As ações do menu rodam depois que o jogo volta a rodar (o emulador precisa estar ativo). */
@@ -268,18 +268,7 @@ class GameActivity : ComponentActivity() {
                 GameMenuActivity.ACTION_REWIND -> rewindSeconds(10)
                 GameMenuActivity.ACTION_CORE -> switchCore()
                 GameMenuActivity.ACTION_APPLY -> applySettings()
-                GameMenuActivity.ACTION_COIN -> {
-                    applySettings()
-                    // 20 fichas de uma vez. Ficha = Select do RetroPad (no MAME/Neo Geo é o botão de crédito).
-                    Toast.makeText(this@GameActivity, "Colocando 20 fichas…", Toast.LENGTH_SHORT).show()
-                    repeat(COINS_PER_INSERT) {
-                        view.sendKeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BUTTON_SELECT, 0)
-                        delay(110)
-                        view.sendKeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BUTTON_SELECT, 0)
-                        delay(110)
-                    }
-                    Toast.makeText(this@GameActivity, "20 fichas inseridas. Aperte Options (Start) para começar.", Toast.LENGTH_LONG).show()
-                }
+                GameMenuActivity.ACTION_COIN -> { applySettings(); insertCoins(view) }
                 GameMenuActivity.ACTION_QUIT -> {
                     GameSettings.launchOk(this@GameActivity)
                     com.arcadiagames.tv.data.CrashLog.gameOk(this@GameActivity)
@@ -324,6 +313,22 @@ class GameActivity : ComponentActivity() {
     }
 
     private val shortPressDown = HashMap<Int, Long>()
+    private var coining = false
+
+    /** 20 fichas de uma vez. Ficha = Select do RetroPad (no MAME/Neo Geo é o botão de crédito). */
+    private suspend fun insertCoins(view: GLRetroView) {
+        if (coining) return
+        coining = true
+        Toast.makeText(this, "Colocando 20 fichas…", Toast.LENGTH_SHORT).show()
+        repeat(COINS_PER_INSERT) {
+            view.sendKeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BUTTON_SELECT, 0)
+            delay(110)
+            view.sendKeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BUTTON_SELECT, 0)
+            delay(110)
+        }
+        coining = false
+        Toast.makeText(this, "20 fichas inseridas. Aperte Start para começar.", Toast.LENGTH_LONG).show()
+    }
     private var launchPath: String? = null
     private var launchGamePath: String? = null
     private var currentCore: String = ""
@@ -347,10 +352,15 @@ class GameActivity : ComponentActivity() {
     }
 
     override fun dispatchKeyEvent(original: KeyEvent): Boolean {
-        // Botões trocados no menu de controle (o resto segue o padrão do PS4).
-        // No Shield o Options do PS4 pode chegar como "Menu": vira o Start do jogo.
-        val mapped = controlMap[original.keyCode]
-            ?: if (original.keyCode == KeyEvent.KEYCODE_MENU) KeyEvent.KEYCODE_BUTTON_START else null
+        // Cada controle (PS4 ou Shield) tem a sua configuração; os dois funcionam juntos (jogador 1 e 2).
+        val pad = Pad.of(original.device)
+        val action = padMaps[pad]?.get(original.keyCode)
+        if (action == PadAction.MENU) { if (original.action == KeyEvent.ACTION_UP) openMenu(); return true }
+        if (action == PadAction.COIN20) {
+            if (original.action == KeyEvent.ACTION_DOWN && original.repeatCount == 0) retroView?.let { v -> lifecycleScope.launch { insertCoins(v) } }
+            return true
+        }
+        val mapped = action?.keyCode?.takeIf { it > 0 && it != original.keyCode }
         val event = if (mapped != null) KeyEvent(
             original.downTime, original.eventTime, original.action, mapped, original.repeatCount,
             original.metaState, original.deviceId, original.scanCode, original.flags, original.source,
@@ -367,7 +377,7 @@ class GameActivity : ComponentActivity() {
 
         when (code) {
             // Menu de pausa: botão PS ou Voltar (ou Share + Options juntos).
-            KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_BUTTON_MODE -> {
+            KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_BUTTON_MODE -> if (action == null) {
                 if (event.action == KeyEvent.ACTION_UP) openMenu()
                 return true
             }

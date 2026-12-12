@@ -63,7 +63,7 @@ fun ArcadiaApp(state: AppState, onRequestPermission: () -> Unit) {
         Modifier.fillMaxSize().background(ArcadiaColors.Background)
             .onPreviewKeyEvent { e ->
                 // Share (Select) nos menus: troca o tema
-                if (e.type == KeyEventType.KeyDown && e.key == Key.ButtonSelect && state.current != Screen.Settings && !state.library.isEmpty) {
+                if (e.type == KeyEventType.KeyDown && e.key == Key.ButtonSelect && state.current != Screen.Settings && state.current != Screen.Controls && !state.library.isEmpty) {
                     state.cycleTheme(); true
                 } else false
             },
@@ -98,9 +98,10 @@ fun ArcadiaApp(state: AppState, onRequestPermission: () -> Unit) {
                         }
                         Screen.Settings -> SettingsScreen(state)
                         Screen.EsThemes -> EsThemeStoreScreen(state)
+                        Screen.Controls -> ControlsScreen(state)
                     }
                 }
-                if ((hs && state.current != Screen.Settings) || state.current == Screen.EsThemes) Unit else when (state.current) {
+                if ((hs && state.current != Screen.Settings) || state.current == Screen.EsThemes || state.current == Screen.Controls) Unit else when (state.current) {
                     is Screen.System -> HintBar("A / ✕" to "jogar", "B / ○" to "voltar", "L1 R1" to "trocar sistema")
                     else -> HintBar("A / ✕" to "abrir", "B / ○" to "voltar", "↑" to "menu")
                 }
@@ -557,6 +558,7 @@ fun SettingsScreen(state: AppState) {
                         "Tudo é salvo nas pastas do HyperSpin no HD externo.",
                     color = ArcadiaColors.TextSecondary, fontSize = 15.sp, lineHeight = 22.sp,
                 )
+                ActionButton("🎮  Configurar controles (PS4 e Shield)", primary = true) { state.open(Screen.Controls) }
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     ActionButton("Buscar o que falta", primary = true) { state.scrapeAll(onlyMissing = true) }
                     ActionButton("Buscar tudo de novo") { state.scrapeAll(onlyMissing = false) }

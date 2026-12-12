@@ -43,6 +43,46 @@ enum class PadAction(val keyCode: Int, val label: String, val role: String) {
     OPTIONS(KeyEvent.KEYCODE_BUTTON_START, "Options", "Start / começar"),
     L3(KeyEvent.KEYCODE_BUTTON_THUMBL, "L3", "Analógico esquerdo apertado"),
     R3(KeyEvent.KEYCODE_BUTTON_THUMBR, "R3", "Analógico direito apertado"),
+    COIN20(PadAction.CODE_COIN20, "Inserir 20 fichas", "Coloca 20 créditos de uma vez"),
+    MENU(PadAction.CODE_MENU, "Menu do Arcadia", "Pausa e abre o menu (salvar, imagem, sair)");
+
+    /** É um botão do jogo (vai para o emulador) ou uma função do Arcadia. */
+    val isGameButton: Boolean get() = keyCode > 0
+
+    companion object {
+        const val CODE_COIN20 = -2
+        const val CODE_MENU = -3
+    }
+}
+
+/** Os controles que o Arcadia configura separado (os dois podem ser usados ao mesmo tempo: jogador 1 e 2). */
+enum class Pad(val id: String, val label: String) {
+    PS4("ps4", "Controle PS4"),
+    SHIELD("shield", "Controle NVIDIA Shield");
+
+    /** Botão físico padrão de cada ação neste controle (0 = nenhum). */
+    fun defaultFor(a: PadAction): Int = when (this) {
+        PS4 -> when (a) {
+            PadAction.COIN20 -> 0
+            PadAction.MENU -> KeyEvent.KEYCODE_BUTTON_MODE
+            else -> a.keyCode
+        }
+        SHIELD -> when (a) {
+            PadAction.SHARE -> 0                       // o controle do Shield não tem Select
+            PadAction.COIN20 -> 0
+            PadAction.MENU -> KeyEvent.KEYCODE_BACK    // botão Voltar abre o menu
+            else -> a.keyCode
+        }
+    }
+
+    companion object {
+        /** Qual controle mandou o botão (pela fabricante do aparelho). */
+        fun of(device: android.view.InputDevice?): Pad {
+            if (device == null) return PS4
+            if (device.vendorId == 0x0955 || device.name.contains("NVIDIA", true) || device.name.contains("SHIELD", true)) return SHIELD
+            return PS4
+        }
+    }
 }
 
 object GameSettings {
@@ -105,29 +145,58 @@ object GameSettings {
 
     fun setSize(c: Context, systemId: String, s: ScreenSize) = prefs(c).edit().putString("size_$systemId", s.name).apply()
 
-    /** Botão físico -> ação (só o que foi trocado; o resto segue o padrão do PS4). */
-    fun controlMap(c: Context): Map<Int, Int> {
+    private fun keyOf(pad: Pad, a: PadAction) = "pad_${pad.id}_${a.name}"
+
+    /** Botão físico usado para a ação neste controle (0 = nenhum). */
+    fun physicalFor(c: Context, pad: Pad, a: PadAction): Int {
         val p = prefs(c)
-        return PadAction.entries.mapNotNull { a ->
-            val physical = p.getInt("key_${a.name}", -1)
-            if (physical > 0 && physical != a.keyCode) physical to a.keyCode else null
-        }.toMap()
+        if (p.contains(keyOf(pad, a))) return p.getInt(keyOf(pad, a), 0)
+        // configuração antiga (antes dos dois controles) vale para o PS4
+        if (pad == Pad.PS4) p.getInt("key_${a.name}", -1).takeIf { it > 0 }?.let { return it }
+        return pad.defaultFor(a)
+    }
+    fun physicalFor(c: Context, a: PadAction): Int = physicalFor(c, Pad.PS4, a)
+
+    /** Botão físico -> ação, para um controle. */
+    fun padMap(c: Context, pad: Pad): Map<Int, PadAction> {
+        val m = HashMap<Int, PadAction>()
+        PadAction.entries.forEach { a -> physicalFor(c, pad, a).takeIf { it != 0 }?.let { m[it] = a } }
+        // No Shield o Options do PS4 pode chegar como "Menu": vira o Start, se ninguém usa esse botão.
+        if (pad == Pad.PS4 && KeyEvent.KEYCODE_MENU !in m) m[KeyEvent.KEYCODE_MENU] = PadAction.OPTIONS
+        return m
     }
 
-    fun physicalFor(c: Context, a: PadAction): Int = prefs(c).getInt("key_${a.name}", -1).takeIf { it > 0 } ?: a.keyCode
-
-    fun assign(c: Context, a: PadAction, physical: Int) {
+    fun assign(c: Context, pad: Pad, a: PadAction, physical: Int) {
         val e = prefs(c).edit()
         // O botão físico só pode fazer uma coisa: tira de outra ação que estava com ele.
-        PadAction.entries.filter { it != a && physicalFor(c, it) == physical }.forEach { e.remove("key_${it.name}") }
-        e.putInt("key_${a.name}", physical).apply()
+        PadAction.entries.filter { it != a && physicalFor(c, pad, it) == physical }.forEach { e.putInt(keyOf(pad, it), 0) }
+        e.putInt(keyOf(pad, a), physical)
+        if (pad == Pad.PS4) e.remove("key_${a.name}")
+        e.apply()
+    }
+    fun assign(c: Context, a: PadAction, physical: Int) = assign(c, Pad.PS4, a, physical)
+
+    fun clear(c: Context, pad: Pad, a: PadAction) = prefs(c).edit().putInt(keyOf(pad, a), 0).apply()
+
+    fun resetControls(c: Context, pad: Pad = Pad.PS4) {
+        val e = prefs(c).edit()
+        PadAction.entries.forEach { e.remove(keyOf(pad, it)); if (pad == Pad.PS4) e.remove("key_${it.name}") }
+        e.apply()
     }
 
-    fun resetControls(c: Context) {
-        val e = prefs(c).edit(); PadAction.entries.forEach { e.remove("key_${it.name}") }; e.apply()
-    }
+    fun keyName(code: Int, pad: Pad): String = if (pad == Pad.SHIELD) when (code) {
+        KeyEvent.KEYCODE_BUTTON_A -> "A"; KeyEvent.KEYCODE_BUTTON_B -> "B"
+        KeyEvent.KEYCODE_BUTTON_X -> "X"; KeyEvent.KEYCODE_BUTTON_Y -> "Y"
+        KeyEvent.KEYCODE_BUTTON_START -> "Start (▶)"
+        else -> keyName(code)
+    } else keyName(code)
 
     fun keyName(code: Int): String = when (code) {
+        0 -> "—"
+        KeyEvent.KEYCODE_BUTTON_MODE -> "PS"
+        KeyEvent.KEYCODE_BACK -> "Voltar"
+        KeyEvent.KEYCODE_DPAD_UP -> "↑"; KeyEvent.KEYCODE_DPAD_DOWN -> "↓"
+        KeyEvent.KEYCODE_DPAD_LEFT -> "←"; KeyEvent.KEYCODE_DPAD_RIGHT -> "→"
         KeyEvent.KEYCODE_BUTTON_A -> "✕"
         KeyEvent.KEYCODE_BUTTON_B -> "○"
         KeyEvent.KEYCODE_BUTTON_X -> "□"

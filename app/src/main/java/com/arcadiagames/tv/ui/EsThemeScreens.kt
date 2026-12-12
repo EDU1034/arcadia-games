@@ -181,19 +181,19 @@ private fun EsCanvas(
                             val r = e.rect(W, H, defSize = 1f to 1f)
                             Box(Modifier.offset(r.x, r.y).size(r.w, r.h).background(color))
                         }
-                        return@key
+                    } else {
+                        val r = e.rect(W, H, defSize = if (e.name.contains("background", true)) 1f to 1f else 0.2f to 0.2f)
+                        val tint = color?.takeIf { it != Color.White && it.alpha > 0f }
+                        AsyncImage(
+                            file, null,
+                            contentScale = if (r.fit || e.name.startsWith("md_") || e.name == "logo") ContentScale.Fit else ContentScale.FillBounds,
+                            colorFilter = tint?.let { ColorFilter.tint(it, BlendMode.Modulate) },
+                            modifier = Modifier.offset(r.x, r.y).size(r.w, r.h).graphicsLayer {
+                                alpha = (e.f("opacity") ?: 1f).coerceIn(0f, 1f) * (if (color != null && color.alpha == 0f) 0f else 1f)
+                                rotationZ = e.f("rotation") ?: 0f
+                            },
+                        )
                     }
-                    val r = e.rect(W, H, defSize = if (e.name.contains("background", true)) 1f to 1f else 0.2f to 0.2f)
-                    val tint = color?.takeIf { it != Color.White && it.alpha > 0f }
-                    AsyncImage(
-                        file, null,
-                        contentScale = if (r.fit || e.name.startsWith("md_") || e.name == "logo") ContentScale.Fit else ContentScale.FillBounds,
-                        colorFilter = tint?.let { ColorFilter.tint(it, BlendMode.Modulate) },
-                        modifier = Modifier.offset(r.x, r.y).size(r.w, r.h).graphicsLayer {
-                            alpha = (e.f("opacity") ?: 1f).coerceIn(0f, 1f) * (if (color != null && color.alpha == 0f) 0f else 1f)
-                            rotationZ = e.f("rotation") ?: 0f
-                        },
-                    )
                 }
                 "video" -> {
                     if (e.name != "md_video" && !e.name.contains("video")) continue

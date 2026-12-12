@@ -36,6 +36,7 @@ sealed interface Screen {
     data class System(val id: String) : Screen
     data object Settings : Screen
     data object EsThemes : Screen
+    data object Controls : Screen
 }
 
 data class ScrapeState(val done: Int, val total: Int, val current: String, val found: Int)
