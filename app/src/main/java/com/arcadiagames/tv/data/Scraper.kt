@@ -269,7 +269,6 @@ object ScrapedMedia {
     }
 
     fun fill(game: Game): Game {
-        if (game.cover != null && game.video != null && game.description != null) return game
         val media = ArcadiaPaths.media(game.system)
         val base = game.file.nameWithoutExtension
         val info = File(media, "info/$base.json").takeIf { it.exists() }?.let {
@@ -278,7 +277,7 @@ object ScrapedMedia {
         fun s(key: String) = info?.optString(key)?.takeIf { it.isNotBlank() }
         return game.copy(
             title = if (game.title == LibraryScanner.cleanTitle(base)) s("name") ?: game.title else game.title,
-            description = game.description ?: s("desc"),
+            description = s("desc_pt") ?: game.description ?: s("desc"),
             year = game.year ?: s("year"),
             genre = game.genre ?: s("genre"),
             players = game.players ?: s("players"),

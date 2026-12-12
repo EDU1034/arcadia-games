@@ -287,7 +287,8 @@ class AppState(private val context: Context, private val scope: CoroutineScope) 
             if (lib == null) {
                 showMessage("Não foi possível criar a pasta Arcadia. Verifique a permissão de arquivos.")
             } else if (fromCache && !lib.isEmpty && LibraryCache.signature(lib) == oldSig) {
-                // Nada mudou no HD: mantém a tela como está.
+                // Nada mudou no HD: mantém a tela como está (e termina de traduzir as sinopses).
+                translateAll()
             } else {
                 library = lib
                 withContext(Dispatchers.IO) { LibraryCache.save(context, lib) }
@@ -475,6 +476,29 @@ class AppState(private val context: Context, private val scope: CoroutineScope) 
                 showMessage(note?.let { "$it $summary." } ?: summary)
             }
             if (found > 0) refreshMedia()
+            translateAll()
+        }
+    }
+
+    private var translateJob: kotlinx.coroutines.Job? = null
+
+    /** Sinopses em português: traduz no aparelho, em segundo plano, as que estão em inglês. */
+    fun translateAll() {
+        if (translateJob?.isActive == true) return
+        translateJob = scope.launch {
+            val games = library.all
+            val todo = withContext(Dispatchers.IO) { games.filter { runCatching { com.arcadiagames.tv.data.PtTranslator.needs(it) }.getOrDefault(false) } }
+            if (todo.isEmpty()) return@launch
+            if (!withContext(Dispatchers.IO) { com.arcadiagames.tv.data.PtTranslator.ready() }) return@launch
+            var done = 0
+            for ((i, g) in todo.withIndex()) {
+                if (scrapeJob?.isActive == true) delay(500)
+                backgroundStatus = "Traduzindo sinopses para português: ${i + 1} de ${todo.size}"
+                if (withContext(Dispatchers.IO) { runCatching { com.arcadiagames.tv.data.PtTranslator.translateGame(g) }.getOrDefault(false) }) done++
+                if (done > 0 && done % 40 == 0) refreshMedia()
+            }
+            backgroundStatus = null
+            if (done > 0) refreshMedia()
         }
     }
 
