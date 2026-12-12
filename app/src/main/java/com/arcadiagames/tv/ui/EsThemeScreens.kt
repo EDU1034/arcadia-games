@@ -57,6 +57,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.arcadiagames.tv.data.EsElem
+import com.arcadiagames.tv.data.EsStoryboard
+import com.arcadiagames.tv.data.EsAnimator
 import com.arcadiagames.tv.data.EsExpr
 import com.arcadiagames.tv.data.EsThemeModel
 import com.arcadiagames.tv.data.EsThemeParser
