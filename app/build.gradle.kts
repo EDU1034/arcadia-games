@@ -69,7 +69,6 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer:1.5.0")
     implementation("androidx.media3:media3-ui:1.5.0")
     implementation("androidx.media3:media3-datasource:1.5.0")
-    implementation("androidx.media3:media3-effect:1.5.0")
 
     // Motor de emulação (frontend libretro) usado também pelo Lemuroid — GPL-3.0
     implementation("com.github.Swordfish90:LibretroDroid:0.14.0")

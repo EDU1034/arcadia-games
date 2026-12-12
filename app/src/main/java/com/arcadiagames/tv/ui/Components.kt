@@ -226,8 +226,6 @@ fun VideoPreview(file: File, modifier: Modifier = Modifier, fill: Boolean = fals
         ExoPlayer.Builder(context).build().apply {
             volume = 0f
             repeatMode = Player.REPEAT_MODE_ONE
-            // Prévia grande (com som): realça nitidez e cor do vídeo pequeno.
-            if (sound) runCatching { setVideoEffects(listOf(VideoSharpen())) }
             if (sound) setAudioAttributes(
                 androidx.media3.common.AudioAttributes.Builder()
                     .setUsage(androidx.media3.common.C.USAGE_MEDIA)
