@@ -188,7 +188,7 @@ fun HomeScreen(state: AppState) {
     }
 
     Column(Modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxWidth().height(350.dp).background(ArcadiaColors.Surface)) {
+        Box(Modifier.fillMaxWidth().height(318.dp).background(ArcadiaColors.Surface)) {
             if (focusedGame.theme != null) {
                 // Tema do HyperSpin adaptado ao destaque de streaming
                 ThemeBanner(focusedGame, Modifier.fillMaxSize())
@@ -250,10 +250,10 @@ private fun GameRow(
     onFocus: (Game) -> Unit,
     onClick: (Game) -> Unit,
 ) {
-    Column(Modifier.padding(top = 16.dp)) {
-        Text(title, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 56.dp))
+    Column(Modifier.padding(top = 8.dp)) {
+        Text(title, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 56.dp))
         LazyRow(
-            contentPadding = PaddingValues(horizontal = 56.dp, vertical = 10.dp),
+            contentPadding = PaddingValues(horizontal = 56.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             itemsIndexed(games, key = { _, g -> g.id }) { index, game ->
@@ -266,8 +266,8 @@ private fun GameRow(
 
 @Composable
 private fun GameCard(game: Game, modifier: Modifier = Modifier, onFocused: () -> Unit, onClick: () -> Unit) {
-    Column(Modifier.width(132.dp)) {
-        FocusBox(modifier.width(132.dp).height(180.dp), onFocused = onFocused, onClick = onClick) {
+    Column(Modifier.width(118.dp)) {
+        FocusBox(modifier.width(118.dp).height(158.dp), onFocused = onFocused, onClick = onClick) {
             GameArt(game, Modifier.fillMaxSize())
         }
         Spacer(Modifier.height(6.dp))

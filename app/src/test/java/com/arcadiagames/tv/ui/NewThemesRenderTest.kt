@@ -88,6 +88,7 @@ class NewThemesRenderTest {
                     "galeria3d" -> Galeria3DScreen(state, "snes")
                     "cinema" -> CinemaScreen(state, "snes")
                     "streaming" -> StreamingDetalhadoScreen(state, "snes")
+                    "inicio" -> HomeScreen(state)
                     else -> Unit
                 }
             }
@@ -99,6 +100,7 @@ class NewThemesRenderTest {
             "galeria3d" to listOf(Key.DirectionRight, Key.DirectionRight),
             "cinema" to listOf(Key.DirectionRight),
             "streaming" to listOf(Key.DirectionRight, Key.DirectionDown),
+            "inicio" to listOf(Key.DirectionRight, Key.DirectionRight),
         )) {
             which = name
             settle(1500)

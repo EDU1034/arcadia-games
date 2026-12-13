@@ -1,5 +1,9 @@
 package com.arcadiagames.tv.ui
 
+import androidx.compose.foundation.layout.requiredHeight
+
+import androidx.compose.ui.draw.clipToBounds
+
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
@@ -430,16 +434,25 @@ private fun FallbackStage(game: Game?, title: String, unit: Dp) {
 @Composable
 fun ThemeBanner(game: Game, modifier: Modifier = Modifier, fadeColor: Color = ArcadiaColors.Surface) {
     BoxWithConstraints(modifier) {
-        val stageW = maxHeight * (HyperTheme.WIDTH / HyperTheme.HEIGHT)
-        Box(Modifier.align(Alignment.TopEnd).width(stageW).fillMaxHeight()) {
-            ThemeStage(themeFile = game.theme, game = game, fallbackTitle = game.title, animKey = game.id)
+        // O tema ocupa ~2/3 da largura (chega perto do texto); se ficar mais alto que o destaque, corta em cima/embaixo.
+        val stageW = maxOf(maxHeight * (HyperTheme.WIDTH / HyperTheme.HEIGHT), maxWidth * 0.66f)
+        val stageH = stageW * (HyperTheme.HEIGHT / HyperTheme.WIDTH)
+        Box(Modifier.align(Alignment.TopEnd).width(stageW).fillMaxHeight().clipToBounds()) {
+            Box(Modifier.align(Alignment.Center).requiredHeight(stageH).width(stageW)) {
+                ThemeStage(themeFile = game.theme, game = game, fallbackTitle = game.title, animKey = game.id)
+            }
         }
-        // Degradê: a arte "some" na cor do fundo, como nos destaques de streaming.
+        // Degradê: a arte "some" na cor do fundo à esquerda (onde fica o texto) e embaixo (onde ficam as capas).
         Box(
             Modifier.align(Alignment.TopEnd).width(stageW).fillMaxHeight().background(
                 androidx.compose.ui.graphics.Brush.horizontalGradient(
-                    0f to fadeColor, 0.28f to fadeColor.copy(alpha = 0.55f), 0.5f to Color.Transparent,
+                    0f to fadeColor, 0.22f to fadeColor.copy(alpha = 0.75f), 0.42f to fadeColor.copy(alpha = 0.15f), 0.55f to Color.Transparent,
                 ),
+            ),
+        )
+        Box(
+            Modifier.align(Alignment.BottomEnd).width(stageW).height(maxHeight * 0.3f).background(
+                androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, fadeColor)),
             ),
         )
         Box(
