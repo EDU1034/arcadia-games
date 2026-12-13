@@ -631,6 +631,9 @@ private fun DetailsTab(g: Game, x: GameExtras?, state: AppState) {
                     }
                 }
             }
+            com.arcadiagames.tv.data.TechSpecs.forSystem(g.system)?.let { tech ->
+                Text("⚙ $tech", color = Color(0xFFB9C3E0), fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
+            }
         }
         listOf(
             "${state.playCount(g.id)}" to "vezes jogado", (state.playTimeLabel(g.id) ?: "—") to "tempo total",

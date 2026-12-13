@@ -209,7 +209,7 @@ fun HomeScreen(state: AppState) {
             }
             Header(state, Screen.Home)
             Column(
-                Modifier.padding(start = 56.dp, top = 76.dp).width(560.dp),
+                Modifier.padding(start = 56.dp, top = 84.dp).width(580.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Text(metaLine(focusedGame.system, focusedGame), color = ArcadiaColors.AccentLight, fontSize = 12.sp, letterSpacing = 1.sp)
@@ -219,10 +219,13 @@ fun HomeScreen(state: AppState) {
                         ?: listOfNotNull(focusedGame.title.takeIf { focusedGame.logo != null }, focusedGame.developer).joinToString(" · ").ifEmpty { "Aperte A para jogar." },
                     color = ArcadiaColors.TextSecondary,
                     fontSize = 13.sp,
-                    maxLines = 5,
+                    maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
                     lineHeight = 18.sp,
                 )
+                com.arcadiagames.tv.data.TechSpecs.forSystem(focusedGame.system)?.let { tech ->
+                    Text("⚙ Tecnologia: $tech", color = Color(0xFFB9C3E0), fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 16.sp)
+                }
             }
         }
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 24.dp)) {
