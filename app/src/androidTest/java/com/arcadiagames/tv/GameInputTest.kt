@@ -126,8 +126,28 @@ class GameInputTest {
             }
             cover.outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
         }
+        // tema do HyperSpin falso: fundo + personagem (Artwork1) dentro de um zip, como no HD
+        fun img(w: Int, h: Int, bg: Int, txt: String, f: File) {
+            val b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            android.graphics.Canvas(b).apply {
+                drawColor(bg)
+                val p = android.graphics.Paint().apply { color = 0xFFFFD040.toInt(); isAntiAlias = true }
+                drawCircle(w / 2f, h / 3f, w / 5f, p)
+                drawRect(w * 0.3f, h * 0.45f, w * 0.7f, h * 0.9f, p)
+                drawText(txt, 10f, h - 20f, android.graphics.Paint().apply { color = -1; textSize = w / 9f; isFakeBoldText = true })
+            }
+            f.outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        }
+        val td = File(ctx.filesDir, "tema_teste").apply { deleteRecursively(); mkdirs() }
+        img(1024, 768, 0xFF1A3A8A.toInt(), "FUNDO DO TEMA", File(td, "Background.png"))
+        img(300, 500, 0xFF8A1A3A.toInt(), "PERSONAGEM", File(td, "Artwork1.png"))
+        File(td, "Theme.xml").writeText("<Theme><artwork1 x=\"760\" y=\"520\"/></Theme>")
+        val themeZip = File(ctx.filesDir, "tema_teste.zip")
+        java.util.zip.ZipOutputStream(themeZip.outputStream()).use { z ->
+            td.listFiles()!!.forEach { f -> z.putNextEntry(java.util.zip.ZipEntry(f.name)); f.inputStream().use { it.copyTo(z) }; z.closeEntry() }
+        }
         GameActivity.start(ctx, "nes", rom.absolutePath, rom.absolutePath, "240p Test Suite", fresh = true,
-            art = com.arcadiagames.tv.game.SideArtInfo("Jogo de teste", cover, null, "1990", "Estúdio"))
+            art = com.arcadiagames.tv.game.SideArtInfo("Jogo de teste", cover, null, "1990", "Estúdio", themeZip))
         SystemClock.sleep(16_000)
         val a = shot("1_abriu_com_moldura")
         press(KeyEvent.KEYCODE_BUTTON_A)          // passa a tela de abertura

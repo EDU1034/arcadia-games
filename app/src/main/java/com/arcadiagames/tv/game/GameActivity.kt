@@ -356,6 +356,7 @@ class GameActivity : ComponentActivity() {
             delay(2500)
             while (true) {
                 BarDetector.measure(view) { l, r ->
+                    android.util.Log.i("ArcadiaBars", "faixas esq=$l dir=$r tela=${view.width}x${view.height} tamanho=${GameSettings.size(this@GameActivity, systemId)}")
                     val (ol, or) = bars.value
                     if (kotlin.math.abs(l - ol) > 0.01f || kotlin.math.abs(r - or) > 0.01f) bars.value = l to r
                 }
