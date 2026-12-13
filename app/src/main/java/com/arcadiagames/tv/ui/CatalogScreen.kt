@@ -55,7 +55,9 @@ fun CatalogScreen(state: AppState) {
     var platform by remember { mutableStateOf(Catalog.platforms.first()) }
     var onlyMine by remember { mutableStateOf(false) }
     val first = remember { FocusRequester() }
-    LaunchedEffect(Unit) { delay(150); runCatching { first.requestFocus() } }
+    LaunchedEffect(Unit) {
+        repeat(20) { delay(100); if (runCatching { first.requestFocus() }.isSuccess) return@LaunchedEffect }
+    }
 
     // jogos do HD desta plataforma, pelo nome
     val mine: Map<String, Game> = remember(platform, state.library) {
