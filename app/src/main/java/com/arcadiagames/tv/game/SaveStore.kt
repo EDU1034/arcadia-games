@@ -25,6 +25,10 @@ class SaveStore(system: GameSystem, rom: File) {
     // Slots de save (1 a 4), além do automático
     private fun slotFile(n: Int) = File(dir, "$base.slot$n.state")
     fun writeSlot(n: Int, data: ByteArray) = writeSafely(slotFile(n), data)
+    /** Foto da tela tirada quando o slot foi salvo. */
+    fun slotPicture(n: Int) = File(dir, "$base.slot$n.jpg")
+    fun hasSlot(n: Int) = slotFile(n).let { it.exists() && it.length() > 0 }
+    fun slotTime(n: Int): Long = slotFile(n).lastModified()
     fun readSlot(n: Int): ByteArray? = slotFile(n).takeIf { it.exists() && it.length() > 0 }?.readBytes()
     fun slotLabel(n: Int): String {
         val f = slotFile(n)

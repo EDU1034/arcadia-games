@@ -141,7 +141,12 @@ class GameActivity : ComponentActivity() {
             gameStarted = true
 
             val fresh = intent.getBooleanExtra(EXTRA_FRESH, false) || crashFallback
-            val state = if (fresh) null else withContext(Dispatchers.IO) { saves.readState() }
+            val slot = intent.getIntExtra(EXTRA_SLOT, 0)
+            val state = when {
+                slot in 1..4 && !crashFallback -> withContext(Dispatchers.IO) { saves.readSlot(slot) }
+                fresh -> null
+                else -> withContext(Dispatchers.IO) { saves.readState() }
+            }
             if (state != null) {
                 withContext(Dispatchers.IO) { runCatching { view.unserializeState(state) } }
             }
@@ -290,6 +295,7 @@ class GameActivity : ComponentActivity() {
                     action.startsWith("saveslot:") -> {
                         val n = action.removePrefix("saveslot:").toIntOrNull() ?: 1
                         val ok = withContext(Dispatchers.IO) { runCatching { saves.writeSlot(n, view.serializeState()) }.isSuccess }
+                        if (ok) snapshotSlot(view, n)
                         Toast.makeText(this@GameActivity, if (ok) "Salvo no slot $n" else "Não foi possível salvar", Toast.LENGTH_SHORT).show()
                     }
                     action.startsWith("loadslot:") -> {
@@ -404,6 +410,20 @@ class GameActivity : ComponentActivity() {
         return super.dispatchKeyEvent(event)
     }
 
+    /** Foto da tela do jogo guardada junto do slot (aparece na aba Saves). Não mexe no jogo se falhar. */
+    private fun snapshotSlot(view: GLRetroView, n: Int) {
+        if (android.os.Build.VERSION.SDK_INT < 24) return
+        runCatching {
+            val w = view.width.coerceAtLeast(1); val h = view.height.coerceAtLeast(1)
+            val bmp = android.graphics.Bitmap.createBitmap(w / 3, h / 3, android.graphics.Bitmap.Config.ARGB_8888)
+            android.view.PixelCopy.request(view, bmp, { result ->
+                if (result == android.view.PixelCopy.SUCCESS) Thread {
+                    runCatching { saves.slotPicture(n).outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 85, it) } }
+                }.start()
+            }, android.os.Handler(android.os.Looper.getMainLooper()))
+        }
+    }
+
     private val DPAD_KEYS = setOf(KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT)
 
     /** Tecla do Android -> tecla que o emulador entende (a mesma conversão que ele faz sozinho). */
@@ -418,6 +438,13 @@ class GameActivity : ComponentActivity() {
 
     /** deviceId -> jogador (0 = jogador 1), na ordem em que cada controle foi usado. */
     private val ports = HashMap<Int, Int>()
+
+    /** Consoles cujos jogos não usam analógico: o analógico do PS4 controla o direcional. */
+    private val analogAsDpad: Boolean by lazy {
+        val id = systemId.lowercase()
+        val name = (Systems.byId(systemId)?.name ?: "").lowercase()
+        listOf("atari", "lynx", "colecovision", "intellivision", "vectrex", "odyssey", "channel f").any { id.contains(it.replace(" ", "")) || name.contains(it) }
+    }
     private var lastPort = 0
     private fun isPad(d: android.view.InputDevice?): Boolean =
         d != null && (d.sources and (android.view.InputDevice.SOURCE_GAMEPAD or android.view.InputDevice.SOURCE_JOYSTICK)) != 0
@@ -434,7 +461,14 @@ class GameActivity : ComponentActivity() {
         val view = retroView ?: return true
         if (event.isFromSource(android.view.InputDevice.SOURCE_JOYSTICK) && event.action == MotionEvent.ACTION_MOVE) {
             val port = portFor(event)
-            view.sendMotionEvent(GLRetroView.MOTION_SOURCE_DPAD, event.getAxisValue(MotionEvent.AXIS_HAT_X), event.getAxisValue(MotionEvent.AXIS_HAT_Y), port)
+            var hx = event.getAxisValue(MotionEvent.AXIS_HAT_X); var hy = event.getAxisValue(MotionEvent.AXIS_HAT_Y)
+            // Atari (e outros sem analógico): o analógico esquerdo vira direcional
+            if (analogAsDpad && hx == 0f && hy == 0f) {
+                val ax = event.getAxisValue(MotionEvent.AXIS_X); val ay = event.getAxisValue(MotionEvent.AXIS_Y)
+                hx = if (ax > 0.45f) 1f else if (ax < -0.45f) -1f else 0f
+                hy = if (ay > 0.45f) 1f else if (ay < -0.45f) -1f else 0f
+            }
+            view.sendMotionEvent(GLRetroView.MOTION_SOURCE_DPAD, hx, hy, port)
             view.sendMotionEvent(GLRetroView.MOTION_SOURCE_ANALOG_LEFT, event.getAxisValue(MotionEvent.AXIS_X), event.getAxisValue(MotionEvent.AXIS_Y), port)
             view.sendMotionEvent(GLRetroView.MOTION_SOURCE_ANALOG_RIGHT, event.getAxisValue(MotionEvent.AXIS_Z), event.getAxisValue(MotionEvent.AXIS_RZ), port)
             return true
@@ -462,11 +496,12 @@ class GameActivity : ComponentActivity() {
         private const val EXTRA_ORIGINAL_PATH = "original_path"
         private const val EXTRA_TITLE = "title"
         private const val EXTRA_FRESH = "fresh"
+        private const val EXTRA_SLOT = "slot"
         private const val COINS_PER_INSERT = 20
         private const val EXTRA_CORE = "core"
         private const val EXTRA_BUILDBOT = "buildbot"
 
-        fun start(context: Context, systemId: String, gamePath: String, originalPath: String, title: String, fresh: Boolean = false) {
+        fun start(context: Context, systemId: String, gamePath: String, originalPath: String, title: String, fresh: Boolean = false, slot: Int = 0) {
             val sys = Systems.byId(systemId)
             context.startActivity(
                 Intent(context, GameActivity::class.java)
@@ -474,6 +509,7 @@ class GameActivity : ComponentActivity() {
                     .putExtra(EXTRA_CORE, sys?.core)
                     .putExtra(EXTRA_BUILDBOT, sys?.buildbot == true)
                     .putExtra(EXTRA_FRESH, fresh)
+                    .putExtra(EXTRA_SLOT, slot)
                     .putExtra(EXTRA_SYSTEM, systemId)
                     .putExtra(EXTRA_GAME_PATH, gamePath)
                     .putExtra(EXTRA_ORIGINAL_PATH, originalPath)

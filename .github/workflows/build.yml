@@ -77,7 +77,7 @@ jobs:
         env:
           ES_THEMES_DIR: /tmp/temas
           ROBO_DIR: /tmp/robo
-        run: gradle :app:testDebugUnitTest --tests '*EsThemeTest*' --tests '*EsRenderTest*' -i 2>&1 | grep -E "^(########|==|   |foto|FALHOU|.*FAILED|.*Exception)" | head -400
+        run: gradle :app:testDebugUnitTest --tests '*EsThemeTest*' --tests '*EsRenderTest*' --tests '*NewThemesRenderTest*' -i 2>&1 | grep -E "^(########|==|   |foto|FALHOU|tema novo|.*FAILED|.*Exception)" | head -400
       - name: Guardar fotos no ramo "fotos"
         if: always()
         run: |

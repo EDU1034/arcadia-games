@@ -68,6 +68,11 @@ enum class UiTheme(val label: String, val hint: String) {
     FANART("Fanart", "Arte do jogo na tela toda, ficha, vídeo inclinado e caixas"),
     ROLETA("Roleta clássica", "HyperSpin puro: tema inteiro e roleta"),
     STREAMING("Streaming", "Fileiras de capas, como um app de filmes"),
+    STREAMING_PLUS("Streaming detalhado", "Tema do HyperSpin + ficha completa, abas, saves com foto e parecidos"),
+    FLIPERAMA("Fliperama", "Tema do HyperSpin dentro de um gabinete com marquise acesa"),
+    NEON84("Neon 84", "Céu roxo, chão neon que anda e logos dos jogos no chão"),
+    GALERIA3D("Galeria 3D", "Capas em 3D com reflexo e o tema numa TV"),
+    CINEMA("Cinema", "Tema do HyperSpin grande, zoom lento e faixas de vidro"),
     ES("Tema do Batocera", "Usa um dos 84 temas do Batocera (baixe na loja)");
 
     companion object {
@@ -469,6 +474,24 @@ private fun ThemeThumb(t: UiTheme, modifier: Modifier) {
             }
             UiTheme.ES -> Box(Modifier.fillMaxSize().background(Color(0xFF1E3A5A)), contentAlignment = Alignment.Center) {
                 Text("84 temas", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            }
+            UiTheme.STREAMING_PLUS -> Row(Modifier.fillMaxSize()) {
+                Box(Modifier.weight(1f).fillMaxHeight().background(Color(0x33FFFFFF)))
+                Box(Modifier.weight(1.4f).fillMaxHeight().background(Color(0xFF4A3A8A)))
+            }
+            UiTheme.FLIPERAMA -> Box(Modifier.fillMaxSize().background(Color(0xFF1C1430)).border(2.dp, Color(0xFFFF4FC8)), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(44.dp, 33.dp).background(Color(0xFF3A6AD8)))
+            }
+            UiTheme.NEON84 -> Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF1E0B3C), Color(0xFFB2346E), Color(0xFF0E0420)))), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(40.dp, 30.dp).border(2.dp, Color(0xFF00F0FF)))
+            }
+            UiTheme.GALERIA3D -> Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
+                repeat(5) { Box(Modifier.size(if (it == 2) 22.dp else 14.dp, if (it == 2) 30.dp else 20.dp).background(bar)) }
+            }
+            UiTheme.CINEMA -> Column(Modifier.fillMaxSize()) {
+                Box(Modifier.fillMaxWidth().height(10.dp).background(Color(0xCC000000)))
+                Box(Modifier.fillMaxWidth().weight(1f).background(Color(0xFF3A6AD8)))
+                Box(Modifier.fillMaxWidth().height(14.dp).background(Color(0xCC000000)))
             }
             UiTheme.STREAMING -> Column(verticalArrangement = Arrangement.spacedBy(4.dp)) { repeat(2) { Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) { repeat(5) { Box(Modifier.size(22.dp, 14.dp).background(bar)) } } } }
         }

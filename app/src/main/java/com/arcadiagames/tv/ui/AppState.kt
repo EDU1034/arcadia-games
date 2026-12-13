@@ -48,6 +48,9 @@ class AppState(private val context: Context, private val scope: CoroutineScope) 
     var hasPermission by mutableStateOf(false)
     var library by mutableStateOf(Library.EMPTY)
         private set
+
+    /** Só para os testes automáticos: biblioteca de mentira. */
+    internal fun setLibraryForTest(lib: Library) { library = lib }
     var scanning by mutableStateOf(false)
     /** O que a varredura está lendo agora (mostrado na tela). */
     var scanStatus by mutableStateOf<String?>(null)
@@ -95,7 +98,7 @@ class AppState(private val context: Context, private val scope: CoroutineScope) 
         stack.clear(); stack.add(Screen.Home)
     }
 
-    val hyperSpinStyle: Boolean get() = uiTheme != UiTheme.STREAMING
+    val hyperSpinStyle: Boolean get() = uiTheme != UiTheme.STREAMING && uiTheme != UiTheme.STREAMING_PLUS
 
     // ---------------- temas do Batocera
     var esThemeDir by mutableStateOf(uiPrefs.getString("es_theme_dir", null))
@@ -157,6 +160,21 @@ class AppState(private val context: Context, private val scope: CoroutineScope) 
     }
 
     fun playCount(id: String): Int = statsPrefs.getInt("n:$id", 0)
+
+    // ---------------- tempo jogado (conta de quando abre o jogo até voltar para o Arcadia)
+    private var playingId: String? = null
+    private var playingSince = 0L
+    fun playMinutes(id: String): Int = statsPrefs.getInt("t:$id", 0)
+    fun playTimeLabel(id: String): String? {
+        val m = playMinutes(id); if (m <= 0) return null
+        return if (m < 60) "$m min" else "${m / 60} h ${m % 60} min"
+    }
+    fun onBackFromGame() {
+        val id = playingId ?: return
+        val mins = ((System.currentTimeMillis() - playingSince) / 60_000L).toInt().coerceIn(0, 12 * 60)
+        playingId = null
+        if (mins > 0) { statsPrefs.edit().putInt("t:$id", playMinutes(id) + mins).apply(); statsVersion++ }
+    }
     private fun lastPlayed(id: String): Long = statsPrefs.getLong("t:$id", 0L)
 
     fun lastPlayedLabel(id: String): String? {
@@ -336,9 +354,10 @@ class AppState(private val context: Context, private val scope: CoroutineScope) 
         }
     }
 
-    fun play(game: Game, fresh: Boolean = false) {
+    fun play(game: Game, fresh: Boolean = false, slot: Int = 0) {
         if (download != null) return
         recordPlay(game)
+        playingId = game.id; playingSince = System.currentTimeMillis()
         // Emulador separado (como no HyperSpin para Android): MAME4droid, Flycast, Dolphin, RetroArch...
         game.launcher?.let { launcher ->
             recent.add(game.id)
@@ -388,7 +407,7 @@ class AppState(private val context: Context, private val scope: CoroutineScope) 
             }
             recent.add(game.id)
             recentIds = recent.ids()
-            GameActivity.start(context, system.id, path, game.file.absolutePath, game.title, fresh)
+            GameActivity.start(context, system.id, path, game.file.absolutePath, game.title, fresh, slot)
         }
     }
 

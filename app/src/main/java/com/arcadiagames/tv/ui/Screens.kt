@@ -84,6 +84,8 @@ fun ArcadiaApp(state: AppState, onRequestPermission: () -> Unit) {
                             UiTheme.LISTA, UiTheme.GRADE, UiTheme.CARROSSEL, UiTheme.FANART -> SystemCarouselScreen(state)
                             UiTheme.STREAMING -> if (screen == Screen.Home) HomeScreen(state) else SystemsScreen(state)
                             UiTheme.ES -> EsSystemScreen(state)
+                            UiTheme.STREAMING_PLUS -> if (screen == Screen.Home) HomeScreen(state) else SystemsScreen(state)
+                            UiTheme.FLIPERAMA, UiTheme.NEON84, UiTheme.GALERIA3D, UiTheme.CINEMA -> HsMainMenu(state)
                         }
                         is Screen.System -> when (theme) {
                             UiTheme.ARCADIA -> HubGamesScreen(state, screen.id)
@@ -95,6 +97,11 @@ fun ArcadiaApp(state: AppState, onRequestPermission: () -> Unit) {
                             UiTheme.FANART -> FanartScreen(state, screen.id)
                             UiTheme.STREAMING -> SystemScreen(state, screen.id)
                             UiTheme.ES -> EsGamesScreen(state, screen.id)
+                            UiTheme.STREAMING_PLUS -> StreamingDetalhadoScreen(state, screen.id)
+                            UiTheme.FLIPERAMA -> FliperamaScreen(state, screen.id)
+                            UiTheme.NEON84 -> Neon84Screen(state, screen.id)
+                            UiTheme.GALERIA3D -> Galeria3DScreen(state, screen.id)
+                            UiTheme.CINEMA -> CinemaScreen(state, screen.id)
                         }
                         Screen.Settings -> SettingsScreen(state)
                         Screen.EsThemes -> EsThemeStoreScreen(state)

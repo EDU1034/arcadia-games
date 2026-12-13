@@ -80,6 +80,7 @@ class MainActivity : ComponentActivity() {
         window.decorView.postDelayed({ if (!isFinishing) checkCrash() }, 800)
         state.hasPermission = hasStorageAccess()
         state.onResumed()
+        state.onBackFromGame()
     }
 
     @Deprecated("Deprecated in Java")

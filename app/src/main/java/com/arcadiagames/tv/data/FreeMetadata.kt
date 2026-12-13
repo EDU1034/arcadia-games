@@ -214,6 +214,9 @@ object LaunchBoxDb {
                                                     "genre" to f["Genres"]?.toString()?.substringBefore(';'),
                                                     "players" to f["MaxPlayers"]?.toString(),
                                                     "developer" to f["Developer"]?.toString()?.substringBefore(';'),
+                                                    "publisher" to f["Publisher"]?.toString()?.substringBefore(';'),
+                                                    "rating" to f["CommunityRating"]?.toString()?.trim(),
+                                                    "release" to f["ReleaseDate"]?.toString()?.take(10),
                                                 ),
                                             )
                                             filled++
