@@ -115,6 +115,7 @@ jobs:
           f=$(find . -iname "*.nes" | head -1)
           if [ -z "$f" ]; then curl -sL -o nestest.nes https://raw.githubusercontent.com/christopherpow/nes-test-roms/master/other/nestest.nes; f=nestest.nes; fi
           echo "rom: $f"; cp "$f" /tmp/240pee.nes; ls -la /tmp/240pee.nes
+          curl -sL -o /tmp/gridlee.zip https://www.mamedev.org/roms/gridlee/gridlee.zip || true; ls -la /tmp/gridlee.zip || true
       - name: Montar o APK e o teste
         run: gradle :app:assembleDebug :app:assembleDebugAndroidTest
       - name: Rodar no Android virtual
@@ -130,10 +131,11 @@ jobs:
             adb install -r -g app/build/outputs/apk/androidTest/debug/*.apk
             adb shell appops set com.arcadiagames.tv MANAGE_EXTERNAL_STORAGE allow || true
             adb push /tmp/240pee.nes /data/local/tmp/240pee.nes
+            adb push /tmp/gridlee.zip /data/local/tmp/gridlee.zip || true
             adb shell am instrument -w -e class com.arcadiagames.tv.GameInputTest com.arcadiagames.tv.test/androidx.test.runner.AndroidJUnitRunner || true
             mkdir -p /tmp/jogo && (adb exec-out run-as com.arcadiagames.tv tar c files/teste | tar x -C /tmp/jogo) || true
             adb logcat -d | grep -iE "libretrodroid|arcadia|AndroidRuntime|FATAL" | tail -80 > /tmp/jogo/logcat.txt || true
-            cat /tmp/jogo/files/teste/resultado.txt || true
+            cat /tmp/jogo/files/teste/resultado.txt /tmp/jogo/files/teste/mame.txt || true
       - name: Guardar fotos do jogo no ramo "fotos-jogo"
         if: always()
         run: |

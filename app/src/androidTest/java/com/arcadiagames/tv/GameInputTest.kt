@@ -48,6 +48,38 @@ class GameInputTest {
         SystemClock.sleep(600)
     }
 
+    /** MAME 2010 com um jogo de arcade liberado (Gridlee, distribuído de graça pelos donos): ficha + Start. */
+    @Test
+    fun mameCoinAndStart() {
+        val log = StringBuilder()
+        val rom = File(ctx.filesDir, "mame/gridlee.zip").apply { parentFile?.mkdirs() }
+        inst.uiAutomation.executeShellCommand("cat /data/local/tmp/gridlee.zip").use { pfd ->
+            android.os.ParcelFileDescriptor.AutoCloseInputStream(pfd).use { i -> rom.outputStream().use { i.copyTo(it) } }
+        }
+        if (rom.length() < 1000) { File(out, "mame.txt").writeText("sem a ROM do Gridlee"); return }
+        val mame = Systems.byId("arcade")!!.copy(id = "hs_mame_teste", name = "MAME", core = "mame2010", buildbot = true)
+        val core = runBlocking { CoreManager(ctx).download(mame) {} }
+        log.appendLine("núcleo MAME: ${core.length()} bytes")
+        ctx.startActivity(
+            android.content.Intent(ctx, GameActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                .putExtra("core", "mame2010").putExtra("buildbot", true).putExtra("fresh", true)
+                .putExtra("system", "hs_mame_teste").putExtra("game_path", rom.absolutePath)
+                .putExtra("original_path", rom.absolutePath).putExtra("title", "Gridlee"),
+        )
+        SystemClock.sleep(25_000)
+        val a = shot("m1_abriu")
+        press(KeyEvent.KEYCODE_BUTTON_A); SystemClock.sleep(1500)          // passa avisos do MAME, se houver
+        press(KeyEvent.KEYCODE_DPAD_LEFT); press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        val b = shot("m2_avisos")
+        press(KeyEvent.KEYCODE_BUTTON_SELECT, 250); SystemClock.sleep(1500)  // ficha
+        val c = shot("m3_ficha")
+        press(KeyEvent.KEYCODE_BUTTON_START, 250); SystemClock.sleep(4000)  // começar
+        val d = shot("m4_start")
+        log.appendLine("mudou depois do A: ${diff(a, b)} · ficha: ${diff(b, c)} · start: ${diff(c, d)} pontos")
+        File(out, "mame.txt").writeText(log.toString())
+        println(log)
+    }
+
     @Test
     fun buttonsReachTheGame() {
         val log = StringBuilder()
