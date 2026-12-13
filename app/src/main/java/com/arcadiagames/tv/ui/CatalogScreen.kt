@@ -34,6 +34,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -55,9 +56,8 @@ fun CatalogScreen(state: AppState) {
     var platform by remember { mutableStateOf(Catalog.platforms.first()) }
     var onlyMine by remember { mutableStateOf(false) }
     val first = remember { FocusRequester() }
-    LaunchedEffect(Unit) {
-        repeat(20) { delay(100); if (runCatching { first.requestFocus() }.isSuccess) return@LaunchedEffect }
-    }
+    var placed by remember { mutableStateOf(false) }
+    LaunchedEffect(placed) { if (placed) { delay(80); runCatching { first.requestFocus() } } }
 
     // jogos do HD desta plataforma, pelo nome
     val mine: Map<String, Game> = remember(platform, state.library) {
@@ -78,7 +78,7 @@ fun CatalogScreen(state: AppState) {
             items(Catalog.platforms, key = { it.id }) { p ->
                 val sel = p == platform
                 FocusBox(
-                    (if (p == Catalog.platforms.first()) Modifier.focusRequester(first) else Modifier).fillMaxWidth().height(40.dp),
+                    (if (p == Catalog.platforms.first()) Modifier.onGloballyPositioned { placed = true }.focusRequester(first) else Modifier).fillMaxWidth().height(40.dp),
                     focusedScale = 1.03f, onFocused = { platform = p }, onClick = { platform = p },
                 ) {
                     Box(Modifier.fillMaxSize().background(if (sel) Color(0x33FFFFFF) else Color.Transparent).padding(horizontal = 12.dp), contentAlignment = Alignment.CenterStart) {
