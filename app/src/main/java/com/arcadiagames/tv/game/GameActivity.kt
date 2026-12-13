@@ -143,12 +143,17 @@ class GameActivity : ComponentActivity() {
             val fresh = intent.getBooleanExtra(EXTRA_FRESH, false) || crashFallback
             val slot = intent.getIntExtra(EXTRA_SLOT, 0)
             // Fechou na última vez: o "onde parou" pode estar estragado — apaga para não fechar de novo.
-            if (crashFallback) withContext(Dispatchers.IO) { runCatching { saves.deleteState() } }
+            if (crashFallback) {
+                withContext(Dispatchers.IO) { runCatching { saves.deleteState() } }
+                // se este emulador já fechou ao voltar de onde parou, não tenta mais com ele
+                if (lastLaunchResumed()) getSharedPreferences("game_settings", 0).edit().putBoolean("noresume_$currentCore", true).apply()
+            }
             val state = when {
                 slot in 1..4 && !crashFallback && !noAutoResume -> withContext(Dispatchers.IO) { saves.readSlot(slot) }
                 fresh || noAutoResume -> null
                 else -> withContext(Dispatchers.IO) { saves.readState() }
             }
+            getSharedPreferences("game_settings", 0).edit().putBoolean("resumed_$currentCore", state != null).commit()
             if (state != null) {
                 withContext(Dispatchers.IO) { runCatching { view.unserializeState(state) } }
             }
@@ -333,7 +338,11 @@ class GameActivity : ComponentActivity() {
     private var currentCore: String = ""
 
     /** MAME: voltar "de onde parou" sozinho fecha o emulador (o save do MAME não volta bem). Abre do começo. */
-    private val noAutoResume: Boolean get() = currentCore.startsWith("mame")
+    private val noAutoResume: Boolean get() = currentCore.startsWith("mame") ||
+        getSharedPreferences("game_settings", 0).getBoolean("noresume_$currentCore", false)
+
+    /** A última abertura carregou um "onde parou"? (marcado antes de carregar, desmarcado ao sair bem) */
+    private fun lastLaunchResumed(): Boolean = getSharedPreferences("game_settings", 0).getBoolean("resumed_$currentCore", false)
 
     /** Troca o emulador de arcade deste jogo e abre de novo (baixa o emulador se precisar). */
     private fun switchCore() {
