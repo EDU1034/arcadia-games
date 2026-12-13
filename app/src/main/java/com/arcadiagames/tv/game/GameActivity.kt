@@ -470,6 +470,7 @@ class GameActivity : ComponentActivity() {
             val sys = Systems.byId(systemId)
             context.startActivity(
                 Intent(context, GameActivity::class.java)
+                    .apply { if (context !is android.app.Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
                     .putExtra(EXTRA_CORE, sys?.core)
                     .putExtra(EXTRA_BUILDBOT, sys?.buildbot == true)
                     .putExtra(EXTRA_FRESH, fresh)
