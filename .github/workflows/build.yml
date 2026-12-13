@@ -87,3 +87,55 @@ jobs:
           git config user.name "CI" && git config user.email "ci@users.noreply.github.com"
           git add . && git commit -qm "fotos dos temas" || exit 0
           git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" fotos
+
+  jogo:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.10.2"
+      - name: Ligar KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Jogo de teste (240p Test Suite, licença livre)
+        run: |
+          mkdir -p /tmp/rom && cd /tmp/rom
+          url=$(curl -s https://api.github.com/repos/pinobatch/240p-test-mini/releases/latest | grep -o '"browser_download_url": *"[^"]*"' | head -1 | sed 's/.*"\(http[^"]*\)"/\1/')
+          echo "baixando $url"; curl -sL -o t.zip "$url"; unzip -o -q t.zip || true
+          f=$(find . -iname "*.nes" | head -1); echo "rom: $f"; cp "$f" /tmp/240pee.nes; ls -la /tmp/240pee.nes
+      - name: Montar o APK e o teste
+        run: gradle :app:assembleDebug :app:assembleDebugAndroidTest
+      - name: Rodar no Android virtual
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          arch: x86_64
+          target: google_apis
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          disable-animations: true
+          script: |
+            adb install -r -g app/build/outputs/apk/debug/*.apk
+            adb install -r -g app/build/outputs/apk/androidTest/debug/*.apk
+            adb shell mkdir -p /sdcard/Android/data/com.arcadiagames.tv/files
+            adb push /tmp/240pee.nes /sdcard/Android/data/com.arcadiagames.tv/files/240pee.nes
+            adb shell am instrument -w -e class com.arcadiagames.tv.GameInputTest com.arcadiagames.tv.test/androidx.test.runner.AndroidJUnitRunner || true
+            mkdir -p /tmp/jogo && adb pull /sdcard/Android/data/com.arcadiagames.tv/files/teste /tmp/jogo/ || true
+            adb logcat -d | grep -iE "libretrodroid|arcadia|AndroidRuntime|FATAL" | tail -80 > /tmp/jogo/logcat.txt || true
+            cat /tmp/jogo/teste/resultado.txt || true
+      - name: Guardar fotos do jogo no ramo "fotos-jogo"
+        if: always()
+        run: |
+          [ -d /tmp/jogo ] || exit 0
+          cd /tmp/jogo && git init -q && git checkout -q -b fotos-jogo
+          git config user.name "CI" && git config user.email "ci@users.noreply.github.com"
+          git add -A . && git commit -qm "teste do jogo" || exit 0
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" fotos-jogo

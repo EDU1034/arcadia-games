@@ -1,0 +1,80 @@
+package com.arcadiagames.tv
+
+import android.graphics.Bitmap
+import android.os.SystemClock
+import android.view.InputDevice
+import android.view.KeyEvent
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.arcadiagames.tv.data.CoreManager
+import com.arcadiagames.tv.data.Systems
+import com.arcadiagames.tv.game.GameActivity
+import kotlinx.coroutines.runBlocking
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.File
+
+/**
+ * Teste de verdade num Android virtual: abre o jogo de teste (240p Test Suite, livre), aperta botões
+ * como um controle e tira fotos antes e depois. Se o jogo responde, as fotos mudam.
+ */
+@RunWith(AndroidJUnit4::class)
+class GameInputTest {
+    private val inst = InstrumentationRegistry.getInstrumentation()
+    private val ctx = inst.targetContext
+    private val out = File(ctx.getExternalFilesDir(null), "teste").apply { mkdirs() }
+
+    private fun shot(name: String): Bitmap? {
+        val b = inst.uiAutomation.takeScreenshot() ?: return null
+        File(out, "$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        return b
+    }
+
+    private fun diff(a: Bitmap?, b: Bitmap?): Int {
+        if (a == null || b == null) return -1
+        var n = 0
+        for (y in 0 until a.height step 8) for (x in 0 until a.width step 8) if (a.getPixel(x, y) != b.getPixel(x, y)) n++
+        return n
+    }
+
+    /** Aperta um botão como um controle de jogo (fonte gamepad, sem número de controle — como no Shield). */
+    private fun press(code: Int, holdMs: Long = 180) {
+        val t = SystemClock.uptimeMillis()
+        val down = KeyEvent(t, t, KeyEvent.ACTION_DOWN, code, 0, 0, -1, 0, 0, InputDevice.SOURCE_GAMEPAD)
+        inst.uiAutomation.injectInputEvent(down, true)
+        SystemClock.sleep(holdMs)
+        val t2 = SystemClock.uptimeMillis()
+        inst.uiAutomation.injectInputEvent(KeyEvent(t, t2, KeyEvent.ACTION_UP, code, 0, 0, -1, 0, 0, InputDevice.SOURCE_GAMEPAD), true)
+        SystemClock.sleep(600)
+    }
+
+    @Test
+    fun buttonsReachTheGame() {
+        val log = StringBuilder()
+        val rom = File(ctx.getExternalFilesDir(null), "240pee.nes")
+        check(rom.exists()) { "ROM de teste não foi copiada" }
+        val nes = Systems.byId("nes")!!
+        runBlocking { CoreManager(ctx).download(nes) {} }
+        log.appendLine("núcleo: ${CoreManager(ctx).coreFile(nes)} ${CoreManager(ctx).coreFile(nes).length()} bytes")
+        GameActivity.start(ctx, "nes", rom.absolutePath, rom.absolutePath, "240p Test Suite", fresh = true)
+        SystemClock.sleep(12_000)
+        val a = shot("1_abriu")
+        press(KeyEvent.KEYCODE_BUTTON_A)          // passa a tela de abertura
+        SystemClock.sleep(1500)
+        val b = shot("2_depois_do_A")
+        press(KeyEvent.KEYCODE_DPAD_DOWN); press(KeyEvent.KEYCODE_DPAD_DOWN); press(KeyEvent.KEYCODE_DPAD_DOWN)
+        val c = shot("3_depois_de_descer_3x")
+        press(KeyEvent.KEYCODE_BUTTON_A)          // entra no teste escolhido
+        SystemClock.sleep(1500)
+        val d = shot("4_depois_do_A_de_novo")
+        press(KeyEvent.KEYCODE_BUTTON_START)
+        SystemClock.sleep(1000)
+        val e = shot("5_depois_do_start")
+        log.appendLine("mudou depois do A: ${diff(a, b)} pontos")
+        log.appendLine("mudou depois do direcional: ${diff(b, c)} pontos")
+        log.appendLine("mudou depois do 2º A: ${diff(c, d)} pontos")
+        log.appendLine("mudou depois do Start: ${diff(d, e)} pontos")
+        File(out, "resultado.txt").writeText(log.toString())
+        println(log)
+    }
+}
