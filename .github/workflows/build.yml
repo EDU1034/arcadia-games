@@ -106,12 +106,15 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - name: Jogo de teste (240p Test Suite, licença livre)
+      - name: Jogo de teste (240p Test Suite ou nestest, livres)
         run: |
           mkdir -p /tmp/rom && cd /tmp/rom
-          url=$(curl -s https://api.github.com/repos/pinobatch/240p-test-mini/releases/latest | grep -o '"browser_download_url": *"[^"]*"' | head -1 | sed 's/.*"\(http[^"]*\)"/\1/')
-          echo "baixando $url"; curl -sL -o t.zip "$url"; unzip -o -q t.zip || true
-          f=$(find . -iname "*.nes" | head -1); echo "rom: $f"; cp "$f" /tmp/240pee.nes; ls -la /tmp/240pee.nes
+          url=$(curl -s -H "Authorization: Bearer ${{ github.token }}" https://api.github.com/repos/pinobatch/240p-test-mini/releases/latest | grep -o '"browser_download_url": *"[^"]*\.zip"' | head -1 | sed 's/.*"\(http[^"]*\)"/\1/')
+          echo "240p: $url"
+          if [ -n "$url" ]; then curl -sL -o t.zip "$url" && unzip -o -q t.zip || true; fi
+          f=$(find . -iname "*.nes" | head -1)
+          if [ -z "$f" ]; then curl -sL -o nestest.nes https://raw.githubusercontent.com/christopherpow/nes-test-roms/master/other/nestest.nes; f=nestest.nes; fi
+          echo "rom: $f"; cp "$f" /tmp/240pee.nes; ls -la /tmp/240pee.nes
       - name: Montar o APK e o teste
         run: gradle :app:assembleDebug :app:assembleDebugAndroidTest
       - name: Rodar no Android virtual
