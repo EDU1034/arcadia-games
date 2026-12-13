@@ -24,6 +24,19 @@ class GameInputTest {
     private val ctx = inst.targetContext
     private val out = File(ctx.filesDir, "teste").apply { mkdirs() }
 
+    /** Fecha o jogo que ficou aberto de um teste anterior (senão o próximo start só traz ele de volta). */
+    private fun killGame() {
+        press(KeyEvent.KEYCODE_HOME); SystemClock.sleep(1500)
+        repeat(3) {
+            val pid = inst.uiAutomation.executeShellCommand("pidof com.arcadiagames.tv:game").use { pfd ->
+                android.os.ParcelFileDescriptor.AutoCloseInputStream(pfd).bufferedReader().readText().trim()
+            }
+            if (pid.isEmpty()) return
+            inst.uiAutomation.executeShellCommand("run-as com.arcadiagames.tv kill $pid").close()
+            SystemClock.sleep(1500)
+        }
+    }
+
     private fun shot(name: String): Bitmap? {
         val b = inst.uiAutomation.takeScreenshot() ?: return null
         File(out, "$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
@@ -51,6 +64,7 @@ class GameInputTest {
     /** MAME 2010 com um jogo de arcade liberado (Gridlee, distribuído de graça pelos donos): ficha + Start. */
     @Test
     fun mameCoinAndStart() {
+        killGame()
         val log = StringBuilder()
         val rom = File(ctx.filesDir, "mame/gridlee.zip").apply { parentFile?.mkdirs() }
         inst.uiAutomation.executeShellCommand("cat /data/local/tmp/gridlee.zip").use { pfd ->
@@ -116,6 +130,7 @@ class GameInputTest {
         runBlocking { CoreManager(ctx).download(nes) {} }
         log.appendLine("núcleo: ${CoreManager(ctx).coreFile(nes)} ${CoreManager(ctx).coreFile(nes).length()} bytes")
         // 4:3 sem esticar: sobram faixas dos lados -> a moldura com a arte do jogo tem que aparecer
+        killGame()
         com.arcadiagames.tv.game.GameSettings.setSize(ctx, "nes", com.arcadiagames.tv.game.ScreenSize.ORIGINAL)
         SystemClock.sleep(500)
         val cover = File(ctx.filesDir, "capa_teste.png")
