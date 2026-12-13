@@ -42,6 +42,7 @@ import java.util.zip.ZipOutputStream
 @Config(sdk = [34], qualifiers = "w960dp-h540dp")
 class NewThemesRenderTest {
     @get:Rule val compose = createComposeRule()
+    @get:Rule val limite: org.junit.rules.Timeout = org.junit.rules.Timeout.seconds(240)
 
     private fun png(f: File, w: Int, h: Int, color: Int, text: String) {
         val b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
@@ -114,7 +115,9 @@ class NewThemesRenderTest {
             "catalogo" to listOf(Key.DirectionDown, Key.DirectionRight, Key.DirectionRight),
         )) {
             which = name
+            println("tema novo começando: $name")
             settle(1500)
+            println("tema novo assentou: $name")
             compose.onRoot().captureRoboImage(File(out, "novo_${name}_1.png").path)
             for (k in keys) { runCatching { compose.onRoot().performKeyInput { pressKey(k) } }; settle(600) }
             compose.onRoot().captureRoboImage(File(out, "novo_${name}_2_depois_dos_botoes.png").path)
