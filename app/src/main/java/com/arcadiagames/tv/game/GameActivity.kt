@@ -232,6 +232,7 @@ class GameActivity : ComponentActivity() {
     /** Define o tamanho do quadro ANTES de o emulador começar (trocar com o jogo rodando derruba o emulador). */
     private fun setupSurfaceSize(view: GLRetroView) {
         startedFull = GameSettings.size(this, systemId) == ScreenSize.FULL
+        android.util.Log.i("ArcadiaBars", "abrindo sistema=$systemId tamanho=${GameSettings.size(this, systemId)}")
         if (!startedFull) return
         val level = GameSettings.hqLevel(this)
         if (level <= 0) return
@@ -356,7 +357,7 @@ class GameActivity : ComponentActivity() {
             delay(2500)
             while (true) {
                 BarDetector.measure(view) { l, r ->
-                    android.util.Log.i("ArcadiaBars", "faixas esq=$l dir=$r tela=${view.width}x${view.height} tamanho=${GameSettings.size(this@GameActivity, systemId)}")
+                    android.util.Log.i("ArcadiaBars", "faixas esq=$l dir=$r tela=${view.width}x${view.height} sistema=$systemId tamanho=${GameSettings.size(this@GameActivity, systemId)}")
                     val (ol, or) = bars.value
                     if (kotlin.math.abs(l - ol) > 0.01f || kotlin.math.abs(r - or) > 0.01f) bars.value = l to r
                 }
