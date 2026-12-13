@@ -85,6 +85,7 @@ class NewThemesRenderTest {
         }
         val parsed = com.arcadiagames.tv.data.Catalog.parse(dat)
         check(parsed.size == 18) { "catálogo leu ${parsed.size} jogos" }
+        com.arcadiagames.tv.data.Catalog.offline = true
         com.arcadiagames.tv.data.Catalog.preloadForTest("Nintendo - Super Nintendo Entertainment System", parsed)
         var which by mutableStateOf("")
         compose.mainClock.autoAdvance = false

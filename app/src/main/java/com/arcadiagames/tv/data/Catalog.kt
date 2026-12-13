@@ -41,11 +41,15 @@ object Catalog {
     suspend fun load(p: Platform): List<CatalogGame> = withContext(Dispatchers.IO) {
         synchronized(memory) { memory[p.libretro] }?.let { return@withContext it }
         val file = File(folder, "${p.libretro}/lista.dat")
+        if (offline) return@withContext emptyList()
         if (!file.exists() || file.length() < 200) download(p.libretro, file)
         val list = if (file.exists()) parse(file.readText()) else emptyList()
         if (list.isNotEmpty()) synchronized(memory) { memory[p.libretro] = list }
         list
     }
+
+    /** Para testes: não usa a internet. */
+    @Volatile var offline = false
 
     /** Para testes: lista já pronta, sem internet. */
     fun preloadForTest(libretro: String, list: List<CatalogGame>) = synchronized(memory) { memory[libretro] = list }
@@ -85,7 +89,7 @@ object Catalog {
     suspend fun cover(p: Platform, g: CatalogGame): File? = withContext(Dispatchers.IO) {
         val f = coverFile(p, g)
         if (f.exists()) return@withContext f
-        if (g.name in missing) return@withContext null
+        if (g.name in missing || offline) return@withContext null
         val ok = runCatching {
             val c = URL(coverUrl(p, g)).openConnection() as HttpURLConnection
             c.connectTimeout = 10_000; c.readTimeout = 20_000; c.setRequestProperty("User-Agent", "ArcadiaGames")
