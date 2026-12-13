@@ -98,7 +98,7 @@ class NewThemesRenderTest {
                     "cinema" -> CinemaScreen(state, "snes")
                     "streaming" -> StreamingDetalhadoScreen(state, "snes")
                     "inicio" -> HomeScreen(state)
-                    "catalogo" -> CatalogScreen(state)
+                    "catalogo" -> CatalogScreen(state, "snes")
                     else -> Unit
                 }
             }

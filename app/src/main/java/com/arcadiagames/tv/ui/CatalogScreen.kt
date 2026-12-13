@@ -52,8 +52,8 @@ import kotlinx.coroutines.delay
  * Os que estão no HD aparecem marcados e abrem direto; os outros mostram só capa e nome.
  */
 @Composable
-fun CatalogScreen(state: AppState) {
-    var platform by remember { mutableStateOf(Catalog.platforms.first()) }
+fun CatalogScreen(state: AppState, startId: String? = null) {
+    var platform by remember { mutableStateOf(Catalog.platforms.firstOrNull { it.id == startId } ?: Catalog.platforms.first()) }
     var onlyMine by remember { mutableStateOf(false) }
     val first = remember { FocusRequester() }
     var placed by remember { mutableStateOf(false) }
