@@ -407,7 +407,10 @@ class AppState(private val context: Context, private val scope: CoroutineScope) 
             }
             recent.add(game.id)
             recentIds = recent.ids()
-            GameActivity.start(context, system.id, path, game.file.absolutePath, game.title, fresh, slot)
+            GameActivity.start(
+                context, system.id, path, game.file.absolutePath, game.title, fresh, slot,
+                com.arcadiagames.tv.game.SideArtInfo(game.title, game.cover, game.logo, game.year, game.developer, game.theme),
+            )
         }
     }
 

@@ -115,9 +115,21 @@ class GameInputTest {
         val nes = Systems.byId("nes")!!
         runBlocking { CoreManager(ctx).download(nes) {} }
         log.appendLine("núcleo: ${CoreManager(ctx).coreFile(nes)} ${CoreManager(ctx).coreFile(nes).length()} bytes")
-        GameActivity.start(ctx, "nes", rom.absolutePath, rom.absolutePath, "240p Test Suite", fresh = true)
-        SystemClock.sleep(12_000)
-        val a = shot("1_abriu")
+        // 4:3 sem esticar: sobram faixas dos lados -> a moldura com a arte do jogo tem que aparecer
+        com.arcadiagames.tv.game.GameSettings.setSize(ctx, "nes", com.arcadiagames.tv.game.ScreenSize.ORIGINAL)
+        SystemClock.sleep(500)
+        val cover = File(ctx.filesDir, "capa_teste.png")
+        android.graphics.Bitmap.createBitmap(300, 400, android.graphics.Bitmap.Config.ARGB_8888).also { b ->
+            android.graphics.Canvas(b).apply {
+                drawColor(0xFFC03050.toInt())
+                drawText("CAPA DO JOGO", 30f, 200f, android.graphics.Paint().apply { color = -1; textSize = 34f; isFakeBoldText = true })
+            }
+            cover.outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        }
+        GameActivity.start(ctx, "nes", rom.absolutePath, rom.absolutePath, "240p Test Suite", fresh = true,
+            art = com.arcadiagames.tv.game.SideArtInfo("Jogo de teste", cover, null, "1990", "Estúdio"))
+        SystemClock.sleep(16_000)
+        val a = shot("1_abriu_com_moldura")
         press(KeyEvent.KEYCODE_BUTTON_A)          // passa a tela de abertura
         SystemClock.sleep(1500)
         val b = shot("2_depois_do_A")

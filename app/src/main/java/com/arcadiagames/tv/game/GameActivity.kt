@@ -131,6 +131,19 @@ class GameActivity : ComponentActivity() {
         }
         root.addView(label, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         loadingLabel = label
+        // moldura com a arte do jogo nas faixas pretas (desenhada por cima; não mexe no emulador)
+        val sideInfo = SideArtInfo(
+            intent.getStringExtra(EXTRA_TITLE).orEmpty(),
+            intent.getStringExtra(EXTRA_COVER)?.let { java.io.File(it) }?.takeIf { it.exists() },
+            intent.getStringExtra(EXTRA_LOGO)?.let { java.io.File(it) }?.takeIf { it.exists() },
+            intent.getStringExtra(EXTRA_YEAR), intent.getStringExtra(EXTRA_COMPANY),
+            intent.getStringExtra(EXTRA_THEME)?.let { java.io.File(it) }?.takeIf { it.exists() },
+        )
+        val sideCompose = androidx.compose.ui.platform.ComposeView(this).apply {
+            isFocusable = false
+            setContent { if (bars.value.first > 0f || bars.value.second > 0f) SideArt(sideInfo, bars.value.first, bars.value.second) }
+        }
+        root.addView(sideCompose, 1, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         setContentView(root)
 
         lifecycleScope.launch {
@@ -139,6 +152,7 @@ class GameActivity : ComponentActivity() {
         lifecycleScope.launch {
             view.getGLRetroEvents().first { it is GLRetroView.GLRetroEvents.FrameRendered }
             gameStarted = true
+            runCatching { watchBars(view) }
 
             val fresh = intent.getBooleanExtra(EXTRA_FRESH, false) || crashFallback
             val slot = intent.getIntExtra(EXTRA_SLOT, 0)
@@ -333,6 +347,22 @@ class GameActivity : ComponentActivity() {
     }
 
     private val shortPressDown = HashMap<Int, Long>()
+
+    /** Largura das faixas pretas (esquerda, direita), medida da imagem do jogo. */
+    private val bars = androidx.compose.runtime.mutableStateOf(0f to 0f)
+
+    private fun watchBars(view: GLRetroView) {
+        lifecycleScope.launch {
+            delay(2500)
+            while (true) {
+                BarDetector.measure(view) { l, r ->
+                    val (ol, or) = bars.value
+                    if (kotlin.math.abs(l - ol) > 0.01f || kotlin.math.abs(r - or) > 0.01f) bars.value = l to r
+                }
+                delay(4000)
+            }
+        }
+    }
     private var launchPath: String? = null
     private var launchGamePath: String? = null
     private var currentCore: String = ""
@@ -511,11 +541,19 @@ class GameActivity : ComponentActivity() {
         private const val EXTRA_TITLE = "title"
         private const val EXTRA_FRESH = "fresh"
         private const val EXTRA_SLOT = "slot"
+        private const val EXTRA_COVER = "art_cover"
+        private const val EXTRA_LOGO = "art_logo"
+        private const val EXTRA_THEME = "art_theme"
+        private const val EXTRA_YEAR = "art_year"
+        private const val EXTRA_COMPANY = "art_company"
         private const val COINS_PER_INSERT = 20
         private const val EXTRA_CORE = "core"
         private const val EXTRA_BUILDBOT = "buildbot"
 
-        fun start(context: Context, systemId: String, gamePath: String, originalPath: String, title: String, fresh: Boolean = false, slot: Int = 0) {
+        fun start(
+            context: Context, systemId: String, gamePath: String, originalPath: String, title: String, fresh: Boolean = false, slot: Int = 0,
+            art: SideArtInfo? = null,
+        ) {
             val sys = Systems.byId(systemId)
             context.startActivity(
                 Intent(context, GameActivity::class.java)
@@ -524,6 +562,8 @@ class GameActivity : ComponentActivity() {
                     .putExtra(EXTRA_BUILDBOT, sys?.buildbot == true)
                     .putExtra(EXTRA_FRESH, fresh)
                     .putExtra(EXTRA_SLOT, slot)
+                    .putExtra(EXTRA_COVER, art?.cover?.absolutePath).putExtra(EXTRA_LOGO, art?.logo?.absolutePath)
+                    .putExtra(EXTRA_THEME, art?.theme?.absolutePath).putExtra(EXTRA_YEAR, art?.year).putExtra(EXTRA_COMPANY, art?.company)
                     .putExtra(EXTRA_SYSTEM, systemId)
                     .putExtra(EXTRA_GAME_PATH, gamePath)
                     .putExtra(EXTRA_ORIGINAL_PATH, originalPath)
