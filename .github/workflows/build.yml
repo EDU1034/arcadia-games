@@ -125,6 +125,7 @@ jobs:
           script: |
             adb install -r -g app/build/outputs/apk/debug/*.apk
             adb install -r -g app/build/outputs/apk/androidTest/debug/*.apk
+            adb shell appops set com.arcadiagames.tv MANAGE_EXTERNAL_STORAGE allow || true
             adb shell mkdir -p /sdcard/Android/data/com.arcadiagames.tv/files
             adb push /tmp/240pee.nes /sdcard/Android/data/com.arcadiagames.tv/files/240pee.nes
             adb shell am instrument -w -e class com.arcadiagames.tv.GameInputTest com.arcadiagames.tv.test/androidx.test.runner.AndroidJUnitRunner || true
