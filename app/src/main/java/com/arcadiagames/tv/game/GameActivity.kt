@@ -232,7 +232,6 @@ class GameActivity : ComponentActivity() {
     /** Define o tamanho do quadro ANTES de o emulador começar (trocar com o jogo rodando derruba o emulador). */
     private fun setupSurfaceSize(view: GLRetroView) {
         startedFull = GameSettings.size(this, systemId) == ScreenSize.FULL
-        android.util.Log.i("ArcadiaBars", "abrindo sistema=$systemId tamanho=${GameSettings.size(this, systemId)}")
         if (!startedFull) return
         val level = GameSettings.hqLevel(this)
         if (level <= 0) return

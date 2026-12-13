@@ -70,7 +70,10 @@ object BarDetector {
                 var r = 0; while (r < w / 2 && dark(w - 1 - r)) r++
                 // tela toda escura (cena preta do jogo) não conta como faixa
                 if (l >= w / 2 - 2 || r >= w / 2 - 2) return@request
-                done(l / w.toFloat(), r / w.toFloat())
+                // o jogo fica centralizado: as duas faixas são iguais. Usa a menor, para não cobrir
+                // partes escuras do próprio jogo (cenário preto na borda).
+                val m = minOf(l, r) / w.toFloat()
+                done(m, m)
             }, Handler(Looper.getMainLooper()))
         }
     }
@@ -130,8 +133,8 @@ private fun Panel(info: SideArtInfo, width: Dp, isLeft: Boolean) {
                     if (art != null) AsyncImage(art, info.title, contentScale = ContentScale.Fit,
                         modifier = Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(10.dp)))
                     else Spacer(Modifier.weight(1f))
-                    Text("ARCADIA", color = Color.White.copy(alpha = 0.85f), fontSize = 14.sp, fontWeight = FontWeight.Bold,
-                        letterSpacing = 4.sp, modifier = Modifier.padding(top = 14.dp))
+                    Text("ARCADIA", color = Color.White.copy(alpha = 0.85f), fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                        letterSpacing = 3.sp, maxLines = 1, softWrap = false, modifier = Modifier.padding(top = 14.dp))
                 } else {
                     if (info.logo != null) AsyncImage(info.logo, info.title, contentScale = ContentScale.Fit,
                         modifier = Modifier.fillMaxWidth().height(width * 0.5f))
