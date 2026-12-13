@@ -22,7 +22,7 @@ import java.io.File
 class GameInputTest {
     private val inst = InstrumentationRegistry.getInstrumentation()
     private val ctx = inst.targetContext
-    private val out = File(ctx.getExternalFilesDir(null), "teste").apply { mkdirs() }
+    private val out = File(ctx.filesDir, "teste").apply { mkdirs() }
 
     private fun shot(name: String): Bitmap? {
         val b = inst.uiAutomation.takeScreenshot() ?: return null
@@ -51,8 +51,13 @@ class GameInputTest {
     @Test
     fun buttonsReachTheGame() {
         val log = StringBuilder()
-        val rom = File(ctx.getExternalFilesDir(null), "240pee.nes")
-        check(rom.exists()) { "ROM de teste não foi copiada" }
+        val rom = File(ctx.filesDir, "240pee.nes")
+        // a ROM de teste foi posta em /data/local/tmp pelo CI: copia lendo pelo shell
+        inst.uiAutomation.executeShellCommand("cat /data/local/tmp/240pee.nes").use { pfd ->
+            android.os.ParcelFileDescriptor.AutoCloseInputStream(pfd).use { i -> rom.outputStream().use { i.copyTo(it) } }
+        }
+        check(rom.length() > 1000) { "ROM de teste não foi copiada" }
+        log.appendLine("rom: ${rom.length()} bytes")
         val nes = Systems.byId("nes")!!
         runBlocking { CoreManager(ctx).download(nes) {} }
         log.appendLine("núcleo: ${CoreManager(ctx).coreFile(nes)} ${CoreManager(ctx).coreFile(nes).length()} bytes")
