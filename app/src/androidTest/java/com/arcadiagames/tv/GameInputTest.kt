@@ -32,7 +32,10 @@ class GameInputTest {
                 android.os.ParcelFileDescriptor.AutoCloseInputStream(pfd).bufferedReader().readText().trim()
             }
             if (pid.isEmpty()) return
-            inst.uiAutomation.executeShellCommand("run-as com.arcadiagames.tv kill $pid").close()
+            val o = inst.uiAutomation.executeShellCommand("run-as com.arcadiagames.tv kill -9 $pid").use { pfd ->
+                android.os.ParcelFileDescriptor.AutoCloseInputStream(pfd).bufferedReader().readText().trim()
+            }
+            File(out, "fechar.txt").appendText("pid $pid -> '$o'\n")
             SystemClock.sleep(1500)
         }
     }
