@@ -123,7 +123,8 @@ private fun CatalogCard(p: Catalog.Platform, g: CatalogGame, have: Game?, onClic
             Box(Modifier.fillMaxSize().background(Color(0xFF181826))) {
                 Text(g.title, color = Color(0x99FFFFFF), fontSize = 12.sp, textAlign = TextAlign.Center,
                     modifier = Modifier.align(Alignment.Center).padding(8.dp))
-                AsyncImage(have?.cover ?: Catalog.coverUrl(p, g), g.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                val img by produceState<Any?>(have?.cover, g.name) { if (value == null) value = Catalog.cover(p, g) }
+                if (img != null) AsyncImage(img, g.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                 if (have != null) Box(
                     Modifier.align(Alignment.TopEnd).padding(5.dp).background(Color(0xE61DB954), RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 2.dp),
                 ) { Text("NO HD", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold) }

@@ -40,7 +40,7 @@ object Catalog {
     /** Baixa (uma vez, fica guardado no HD) e lê a lista da plataforma. */
     suspend fun load(p: Platform): List<CatalogGame> = withContext(Dispatchers.IO) {
         synchronized(memory) { memory[p.libretro] }?.let { return@withContext it }
-        val file = File(ArcadiaPaths.root, "catalogo/${p.libretro}.dat")
+        val file = File(folder, "${p.libretro}/lista.dat")
         if (!file.exists() || file.length() < 200) download(p.libretro, file)
         val list = if (file.exists()) parse(file.readText()) else emptyList()
         if (list.isNotEmpty()) synchronized(memory) { memory[p.libretro] = list }
@@ -72,6 +72,35 @@ object Catalog {
     }
 
     fun coverUrl(p: Platform, g: CatalogGame) = Thumbnails.url(p.libretro, "Named_Boxarts", g.name)
+
+    /** Tudo do catálogo fica no HD, dentro da pasta do HyperSpin (nada na memória do Shield). */
+    val folder: File get() = File(ArcadiaPaths.hyperspin ?: ArcadiaPaths.root, "Arcadia Catalogo")
+
+    private fun safe(n: String) = n.replace(Regex("[&*/:`<>?\\\\|\"]"), "_")
+    fun coverFile(p: Platform, g: CatalogGame) = File(folder, "${p.libretro}/capas/${safe(g.name)}.png")
+
+    private val missing = java.util.Collections.synchronizedSet(HashSet<String>())
+
+    /** Capa guardada no HD; baixa uma vez se ainda não tiver. */
+    suspend fun cover(p: Platform, g: CatalogGame): File? = withContext(Dispatchers.IO) {
+        val f = coverFile(p, g)
+        if (f.exists()) return@withContext f
+        if (g.name in missing) return@withContext null
+        val ok = runCatching {
+            val c = URL(coverUrl(p, g)).openConnection() as HttpURLConnection
+            c.connectTimeout = 10_000; c.readTimeout = 20_000; c.setRequestProperty("User-Agent", "ArcadiaGames")
+            try {
+                if (c.responseCode != 200) false else {
+                    f.parentFile?.mkdirs()
+                    val tmp = File(f.parentFile, f.name + ".part")
+                    c.inputStream.use { i -> tmp.outputStream().use { i.copyTo(it) } }
+                    tmp.length() > 512 && tmp.renameTo(f)
+                }
+            } finally { c.disconnect() }
+        }.getOrDefault(false)
+        if (!ok) missing.add(g.name)
+        if (ok) f else null
+    }
 
     private fun download(libretro: String, target: File) = runCatching {
         fun enc(s: String) = URLEncoder.encode(s, "UTF-8").replace("+", "%20")

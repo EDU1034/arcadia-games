@@ -104,6 +104,10 @@ object ArcadiaPaths {
         }
         runCatching { src.delete() }
     }
+    /** Pasta do HyperSpin no HD (onde o usuário quer que fique tudo o que é baixado). */
+    val hyperspin: File? get() = if (!onExternal) null else
+        root.parentFile?.listFiles()?.firstOrNull { it.isDirectory && it.name.contains("hyperspin", true) }
+
     fun roms(system: GameSystem) = File(root, "roms/${system.id}")
     fun media(system: GameSystem) = File(root, "media/${system.id}")
     val bios: File get() = File(root, "bios")

@@ -39,7 +39,12 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         com.arcadiagames.tv.data.CrashLog.install(this)
-        coil.Coil.setImageLoader(coil.ImageLoader.Builder(this).components { add(coil.decode.SvgDecoder.Factory()) }.crossfade(true).build())
+        coil.Coil.setImageLoader(
+            coil.ImageLoader.Builder(this).components { add(coil.decode.SvgDecoder.Factory()) }.crossfade(true)
+                // cache de imagens pequeno na memória interna (as imagens de verdade ficam no HD)
+                .diskCache { coil.disk.DiskCache.Builder().directory(cacheDir.resolve("image_cache")).maxSizeBytes(40L * 1024 * 1024).build() }
+                .build(),
+        )
         com.arcadiagames.tv.data.EsThemeStore.cacheDir = java.io.File(cacheDir, "esassets")
         com.arcadiagames.tv.data.EsThemeStore.appUsbDirs = runCatching {
             getExternalFilesDirs(null).filterNotNull().filter { !it.absolutePath.startsWith("/storage/emulated") }
