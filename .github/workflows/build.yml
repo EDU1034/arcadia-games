@@ -74,10 +74,11 @@ jobs:
             https://repo1.maven.org/maven2/org/robolectric/android-all-instrumented/15-robolectric-12650502-i7/android-all-instrumented-15-robolectric-12650502-i7.jar
           ls -la /tmp/robo
       - name: Testar leitor de temas
+        timeout-minutes: 9
         env:
           ES_THEMES_DIR: /tmp/temas
           ROBO_DIR: /tmp/robo
-        run: gradle :app:testDebugUnitTest --tests '*EsThemeTest*' --tests '*EsRenderTest*' --tests '*NewThemesRenderTest*' -i 2>&1 | grep -E "^(########|==|   |foto|FALHOU|tema novo|.*FAILED|.*Exception)" | head -400
+        run: gradle :app:testDebugUnitTest --tests '*EsThemeTest*' --tests '*EsRenderTest*' --tests '*NewThemesRenderTest*' -i 2>&1 | grep --line-buffered -E "^(########|==|   |foto|FALHOU|tema novo|.*FAILED|.*Exception)" | head -400
       - name: Guardar fotos no ramo "fotos"
         if: always()
         run: |
