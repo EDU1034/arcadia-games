@@ -131,19 +131,6 @@ class GameActivity : ComponentActivity() {
         }
         root.addView(label, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         loadingLabel = label
-        // moldura com a arte do jogo nas faixas pretas (desenhada por cima; não mexe no emulador)
-        val sideInfo = SideArtInfo(
-            intent.getStringExtra(EXTRA_TITLE).orEmpty(),
-            intent.getStringExtra(EXTRA_COVER)?.let { java.io.File(it) }?.takeIf { it.exists() },
-            intent.getStringExtra(EXTRA_LOGO)?.let { java.io.File(it) }?.takeIf { it.exists() },
-            intent.getStringExtra(EXTRA_YEAR), intent.getStringExtra(EXTRA_COMPANY),
-            intent.getStringExtra(EXTRA_THEME)?.let { java.io.File(it) }?.takeIf { it.exists() },
-        )
-        val sideCompose = androidx.compose.ui.platform.ComposeView(this).apply {
-            isFocusable = false
-            setContent { if (bars.value.first > 0f || bars.value.second > 0f) SideArt(sideInfo, bars.value.first, bars.value.second) }
-        }
-        root.addView(sideCompose, 1, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         setContentView(root)
 
         lifecycleScope.launch {
@@ -152,7 +139,6 @@ class GameActivity : ComponentActivity() {
         lifecycleScope.launch {
             view.getGLRetroEvents().first { it is GLRetroView.GLRetroEvents.FrameRendered }
             gameStarted = true
-            runCatching { watchBars(view) }
 
             val fresh = intent.getBooleanExtra(EXTRA_FRESH, false) || crashFallback
             val slot = intent.getIntExtra(EXTRA_SLOT, 0)

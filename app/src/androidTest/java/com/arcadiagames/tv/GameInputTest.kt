@@ -118,6 +118,38 @@ class GameInputTest {
         log.appendLine("reabriu de onde parou e continua aberto: ${alive()}")
     }
 
+    /** Sair do jogo pelo menu tem que voltar para a tela do Arcadia (e não fechar o app). */
+    @Test
+    fun quitReturnsToApp() {
+        val log = StringBuilder()
+        val rom = File(ctx.filesDir, "240pee_sair.nes")
+        inst.uiAutomation.executeShellCommand("cat /data/local/tmp/240pee.nes").use { pfd ->
+            android.os.ParcelFileDescriptor.AutoCloseInputStream(pfd).use { i -> rom.outputStream().use { i.copyTo(it) } }
+        }
+        runBlocking { CoreManager(ctx).download(Systems.byId("nes")!!) {} }
+        killGame()
+        val main = inst.startActivitySync(
+            android.content.Intent(ctx, MainActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+        SystemClock.sleep(6000)
+        shot("q0_arcadia")
+        inst.runOnMainSync { GameActivity.start(main, "nes", rom.absolutePath, rom.absolutePath, "Teste sair", fresh = true) }
+        SystemClock.sleep(14_000)
+        shot("q1_jogo")
+        press(KeyEvent.KEYCODE_BACK); SystemClock.sleep(3000)
+        shot("q2_menu")
+        repeat(7) { press(KeyEvent.KEYCODE_DPAD_DOWN); SystemClock.sleep(400) }
+        shot("q3_no_sair")
+        press(KeyEvent.KEYCODE_DPAD_CENTER); SystemClock.sleep(5000)
+        shot("q4_depois_de_sair")
+        val top = inst.uiAutomation.executeShellCommand("dumpsys activity activities").use { pfd ->
+            android.os.ParcelFileDescriptor.AutoCloseInputStream(pfd).bufferedReader().readLines()
+        }.filter { it.contains("ResumedActivity") }.joinToString(" | ") { it.trim() }
+        log.appendLine("tela na frente depois de sair: $top")
+        log.appendLine("voltou para o Arcadia: ${top.contains("MainActivity")}")
+        File(out, "sair.txt").writeText(log.toString())
+    }
+
     @Test
     fun buttonsReachTheGame() {
         val log = StringBuilder()

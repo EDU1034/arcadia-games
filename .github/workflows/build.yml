@@ -137,7 +137,7 @@ jobs:
             mkdir -p /tmp/jogo && (adb exec-out run-as com.arcadiagames.tv tar c files/teste | tar x -C /tmp/jogo) || true
             adb logcat -d | grep -iE "libretrodroid|arcadia|AndroidRuntime|FATAL" | tail -80 > /tmp/jogo/logcat.txt || true
             adb logcat -d -s ArcadiaBars > /tmp/jogo/faixas.txt || true
-            cat /tmp/jogo/files/teste/resultado.txt /tmp/jogo/files/teste/mame.txt || true
+            cat /tmp/jogo/files/teste/resultado.txt /tmp/jogo/files/teste/mame.txt /tmp/jogo/files/teste/sair.txt || true
       - name: Guardar fotos do jogo no ramo "fotos-jogo"
         if: always()
         run: |

@@ -189,8 +189,11 @@ fun HomeScreen(state: AppState) {
         runCatching { firstCard.requestFocus() }
     }
 
+    LaunchedEffect(focusedGame.id) { delay(400); state.requestInfo(focusedGame) }
+
     Column(Modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxWidth().height(318.dp).background(ArcadiaColors.Surface)) {
+        // altura medida para a fileira de capas caber inteira na TV (com a barra de dicas embaixo)
+        Box(Modifier.fillMaxWidth().height(262.dp).background(ArcadiaColors.Surface)) {
             if (focusedGame.theme != null) {
                 // Tema do HyperSpin adaptado ao destaque de streaming
                 ThemeBanner(focusedGame, Modifier.fillMaxSize())
@@ -199,25 +202,26 @@ fun HomeScreen(state: AppState) {
                     focusedGame,
                     Modifier
                         .align(Alignment.TopEnd)
-                        .padding(top = 84.dp, end = 56.dp)
-                        .size(width = 448.dp, height = 252.dp)
+                        .padding(top = 72.dp, end = 56.dp)
+                        .size(width = 336.dp, height = 189.dp)
                         .clip(RoundedCornerShape(14.dp)),
                 )
             }
             Header(state, Screen.Home)
             Column(
-                Modifier.padding(start = 56.dp, top = 104.dp).width(600.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                Modifier.padding(start = 56.dp, top = 76.dp).width(560.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Text(metaLine(focusedGame.system, focusedGame), color = ArcadiaColors.AccentLight, fontSize = 13.sp, letterSpacing = 1.sp)
-                GameTitle(focusedGame, fontSize = 44.sp, logoHeight = 96.dp)
+                Text(metaLine(focusedGame.system, focusedGame), color = ArcadiaColors.AccentLight, fontSize = 12.sp, letterSpacing = 1.sp)
+                GameTitle(focusedGame, fontSize = 34.sp, logoHeight = 64.dp)
                 Text(
-                    focusedGame.description ?: listOfNotNull(focusedGame.title.takeIf { focusedGame.logo != null }, focusedGame.developer).joinToString(" · ").ifEmpty { "Aperte A para jogar." },
+                    focusedGame.description?.substringBefore("\n\n(C)")
+                        ?: listOfNotNull(focusedGame.title.takeIf { focusedGame.logo != null }, focusedGame.developer).joinToString(" · ").ifEmpty { "Aperte A para jogar." },
                     color = ArcadiaColors.TextSecondary,
-                    fontSize = 15.sp,
-                    maxLines = 3,
+                    fontSize = 13.sp,
+                    maxLines = 5,
                     overflow = TextOverflow.Ellipsis,
-                    lineHeight = 22.sp,
+                    lineHeight = 18.sp,
                 )
             }
         }
@@ -227,7 +231,7 @@ fun HomeScreen(state: AppState) {
                 val requester = firstCard
                 first = false
                 item(key = "recent") {
-                    GameRow("Continuar jogando", recents, requester, onFocus = { focusedGame = it }) { state.play(it) }
+                    GameRow("Continuar jogando", recents, requester, onFocus = { focusedGame = it }, onNeedCover = { state.requestCover(it) }) { state.play(it) }
                 }
             }
             Systems.all.forEach { system ->
@@ -236,7 +240,7 @@ fun HomeScreen(state: AppState) {
                     val requester = if (first) firstCard else null
                     first = false
                     item(key = system.id) {
-                        GameRow(system.name, games.take(40), requester, onFocus = { focusedGame = it }) { state.play(it) }
+                        GameRow(system.name, games.take(40), requester, onFocus = { focusedGame = it }, onNeedCover = { state.requestCover(it) }) { state.play(it) }
                     }
                 }
             }
@@ -250,9 +254,10 @@ private fun GameRow(
     games: List<Game>,
     firstRequester: FocusRequester?,
     onFocus: (Game) -> Unit,
+    onNeedCover: (Game) -> Unit = {},
     onClick: (Game) -> Unit,
 ) {
-    Column(Modifier.padding(top = 8.dp)) {
+    Column(Modifier.padding(top = 6.dp)) {
         Text(title, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 56.dp))
         LazyRow(
             contentPadding = PaddingValues(horizontal = 56.dp, vertical = 8.dp),
@@ -260,6 +265,7 @@ private fun GameRow(
         ) {
             itemsIndexed(games, key = { _, g -> g.id }) { index, game ->
                 val mod = if (index == 0 && firstRequester != null) Modifier.focusRequester(firstRequester) else Modifier
+                if (game.cover == null) LaunchedEffect(game.id) { onNeedCover(game) }
                 GameCard(game, mod, onFocused = { onFocus(game) }, onClick = { onClick(game) })
             }
         }

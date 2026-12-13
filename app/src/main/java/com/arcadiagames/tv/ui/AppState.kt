@@ -539,6 +539,17 @@ class AppState(private val context: Context, private val scope: CoroutineScope) 
     private val coverRequested = java.util.Collections.synchronizedSet(HashSet<String>())
     private var coverWorker: Job? = null
 
+    private val infoRequested = java.util.Collections.synchronizedSet(HashSet<String>())
+
+    /** Jogo em destaque sem sinopse: busca na hora (fliperama: história completa do arcade-history). */
+    fun requestInfo(game: Game) {
+        if (!game.description.isNullOrBlank() || !ArcadeDb.supports(game) || !infoRequested.add(game.id)) return
+        scope.launch {
+            val ok = withContext(Dispatchers.IO) { runCatching { ArcadeDb.fetch(game) }.getOrDefault(false) }
+            if (ok) { refreshMedia(); translateAll() }
+        }
+    }
+
     /** Busca na hora a capa de um jogo que aparece nas fileiras (fliperama: flyer; consoles: libretro). */
     fun requestCover(game: Game) {
         if (game.cover != null || !coverRequested.add(game.id)) return
