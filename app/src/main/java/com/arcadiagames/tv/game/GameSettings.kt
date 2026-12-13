@@ -86,7 +86,7 @@ enum class Pad(val id: String, val label: String) {
 }
 
 object GameSettings {
-    private fun prefs(c: Context) = c.getSharedPreferences("game_settings", 0)
+    private fun prefs(c: Context) = @Suppress("DEPRECATION") c.getSharedPreferences("game_settings", Context.MODE_MULTI_PROCESS)
 
     /** Emuladores de arcade que dá para trocar por jogo (cada um aceita romsets diferentes). */
     val ARCADE_CORES = listOf("fbneo", "mame2003_plus", "mame2010")
