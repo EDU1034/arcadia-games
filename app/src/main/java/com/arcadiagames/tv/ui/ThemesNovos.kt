@@ -360,7 +360,7 @@ fun Galeria3DScreen(state: AppState, systemId: String) {
             val sel = i == p.index
             val dx = if (abs(d) < 0.5f) gap * (d * 2f) else gap * (d + (if (d > 0) 0.6f else -0.6f))
             val scale = if (sel) 1.25f else 1f
-            val x = W / 2 + dx - cardW / 2; val y = H * 0.60f
+            val x = W / 2 + dx - cardW / 2; val y = H * 0.52f
             Box(Modifier.offset(x, y).width(cardW).height(cardH * 1.35f)
                 .graphicsLayer {
                     rotationY = (-d * 45f).coerceIn(-50f, 50f); cameraDistance = 14f * density
@@ -617,10 +617,18 @@ private fun DetailsTab(g: Game, x: GameExtras?, state: AppState) {
                 g.genre?.let { "Gênero" to it }, g.developer?.let { "Desenvolvedora" to it }, x?.publisher?.let { "Editora" to it },
                 g.players?.let { "Jogadores" to it }, x?.region?.let { "Região" to it },
                 "Emulador" to g.system.core, "Arquivo" to (g.file.name + (x?.fileSize?.let { " · $it" } ?: "")),
-            ).take(8).forEach { (k, v) ->
-                Row(Modifier.padding(top = 3.dp)) {
-                    Text(k, color = Color(0xFF9696AA), fontSize = 12.sp, modifier = Modifier.width(110.dp))
-                    Text(v, color = Color(0xFFEDEDF4), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            ).take(10).chunked(5).let { cols ->
+                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    cols.forEach { col ->
+                        Column(Modifier.weight(1f)) {
+                            col.forEach { (k, v) ->
+                                Row(Modifier.padding(top = 2.dp)) {
+                                    Text(k, color = Color(0xFF9696AA), fontSize = 11.sp, modifier = Modifier.width(92.dp))
+                                    Text(v, color = Color(0xFFEDEDF4), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
