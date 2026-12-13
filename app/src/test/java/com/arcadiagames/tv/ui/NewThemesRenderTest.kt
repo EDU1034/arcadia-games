@@ -78,6 +78,14 @@ class NewThemesRenderTest {
         }
         val state = AppState(ctx, CoroutineScope(SupervisorJob() + Dispatchers.Main))
         state.setLibraryForTest(Library(mapOf("snes" to games)))
+        val dat = buildString {
+            (0 until 4).forEach { append("game (\n\tname \"Jogo de Teste $it (USA)\"\n)\n") }
+            (1..14).forEach { append("game (\n\tname \"Outro Jogo $it (USA)\"\n)\n") }
+            append("game (\n\tname \"Outro Jogo 1 (Japan)\"\n)\ngame (\n\tname \"Outro Jogo 2 (USA) (Beta)\"\n)\n")
+        }
+        val parsed = com.arcadiagames.tv.data.Catalog.parse(dat)
+        check(parsed.size == 18) { "catálogo leu ${parsed.size} jogos" }
+        com.arcadiagames.tv.data.Catalog.preloadForTest("Nintendo - Super Nintendo Entertainment System", parsed)
         var which by mutableStateOf("")
         compose.mainClock.autoAdvance = false
         compose.setContent {
@@ -89,6 +97,7 @@ class NewThemesRenderTest {
                     "cinema" -> CinemaScreen(state, "snes")
                     "streaming" -> StreamingDetalhadoScreen(state, "snes")
                     "inicio" -> HomeScreen(state)
+                    "catalogo" -> CatalogScreen(state)
                     else -> Unit
                 }
             }
@@ -101,6 +110,7 @@ class NewThemesRenderTest {
             "cinema" to listOf(Key.DirectionRight),
             "streaming" to listOf(Key.DirectionRight, Key.DirectionDown),
             "inicio" to listOf(Key.DirectionRight, Key.DirectionRight),
+            "catalogo" to listOf(Key.DirectionDown, Key.DirectionRight, Key.DirectionRight),
         )) {
             which = name
             settle(1500)

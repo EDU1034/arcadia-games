@@ -37,6 +37,7 @@ sealed interface Screen {
     data object Settings : Screen
     data object EsThemes : Screen
     data object Controls : Screen
+    data object Catalog : Screen
 }
 
 data class ScrapeState(val done: Int, val total: Int, val current: String, val found: Int)
@@ -467,7 +468,9 @@ class AppState(private val context: Context, private val scope: CoroutineScope) 
 
             // 3) ScreenScraper (se o APK tiver a chave): vídeo e o que ainda faltar. 4) Capas do libretro.
             var useScreenScraper = scraper.hasDevKey
-            val rest = consoles.filter { g -> g.cover == null || (useScreenScraper && !InfoStore.hasDescription(g)) }
+            val rest = consoles.filter { g ->
+                g.cover == null || (useScreenScraper && (!InfoStore.hasDescription(g) || (g.video == null && !ScrapedMedia.hasScraped(g))))
+            }
             for ((i, game) in rest.withIndex()) {
                 progress(ScrapeState(i, rest.size, game.title, found))
                 var ok = false

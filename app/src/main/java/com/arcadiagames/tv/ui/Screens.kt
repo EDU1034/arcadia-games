@@ -106,9 +106,10 @@ fun ArcadiaApp(state: AppState, onRequestPermission: () -> Unit) {
                         Screen.Settings -> SettingsScreen(state)
                         Screen.EsThemes -> EsThemeStoreScreen(state)
                         Screen.Controls -> ControlsScreen(state)
+                        Screen.Catalog -> CatalogScreen(state)
                     }
                 }
-                if ((hs && state.current != Screen.Settings) || state.current == Screen.EsThemes || state.current == Screen.Controls) Unit else when (state.current) {
+                if ((hs && state.current != Screen.Settings) || state.current == Screen.EsThemes || state.current == Screen.Controls || state.current == Screen.Catalog) Unit else when (state.current) {
                     is Screen.System -> HintBar("A / ✕" to "jogar", "B / ○" to "voltar", "L1 R1" to "trocar sistema")
                     else -> HintBar("A / ✕" to "abrir", "B / ○" to "voltar", "↑" to "menu")
                 }
@@ -144,6 +145,7 @@ private fun Header(state: AppState, selected: Screen) {
         Spacer(Modifier.width(36.dp))
         NavItem("Início", selected == Screen.Home) { state.open(Screen.Home) }
         NavItem("Sistemas", selected == Screen.Systems) { state.open(Screen.Systems) }
+        NavItem("Catálogo", selected == Screen.Catalog) { state.open(Screen.Catalog) }
         NavItem("Configurações", selected == Screen.Settings) { state.open(Screen.Settings) }
         Spacer(Modifier.weight(1f))
         NavItem("Buscar capas", false) { state.scrapeAll() }
@@ -566,6 +568,7 @@ fun SettingsScreen(state: AppState) {
                     color = ArcadiaColors.TextSecondary, fontSize = 15.sp, lineHeight = 22.sp,
                 )
                 ActionButton("🎮  Configurar controles (PS4 e Shield)", primary = true) { state.open(Screen.Controls) }
+                ActionButton("📚  Catálogo: todos os jogos de cada plataforma", primary = true) { state.open(Screen.Catalog) }
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     ActionButton("Buscar o que falta", primary = true) { state.scrapeAll(onlyMissing = true) }
                     ActionButton("Buscar tudo de novo") { state.scrapeAll(onlyMissing = false) }

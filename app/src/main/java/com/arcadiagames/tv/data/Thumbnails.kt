@@ -16,7 +16,7 @@ object Thumbnails {
     private const val SERVER = "https://thumbnails.libretro.com"
 
     /** Nome do sistema no acervo. Arcade/MAME ficam de fora: lá as capas usam o nome completo do jogo. */
-    private val SYSTEMS = mapOf(
+    val SYSTEMS = mapOf(
         "nes" to "Nintendo - Nintendo Entertainment System",
         "snes" to "Nintendo - Super Nintendo Entertainment System",
         "n64" to "Nintendo - Nintendo 64",
@@ -44,7 +44,7 @@ object Thumbnails {
 
     fun supports(system: GameSystem) = nameFor(system) != null
 
-    private fun nameFor(system: GameSystem): String? = SYSTEMS[system.id] ?: when {
+    fun nameFor(system: GameSystem): String? = SYSTEMS[system.id] ?: when {
         system.core.startsWith("mame") -> "MAME"
         system.core == "flycast" -> "Sega - Dreamcast"
         system.core == "mednafen_saturn" -> "Sega - Saturn"
@@ -76,7 +76,7 @@ object Thumbnails {
         false
     }
 
-    private fun url(system: String, type: String, name: String): String {
+    fun url(system: String, type: String, name: String): String {
         // O acervo troca estes caracteres por "_" no nome do arquivo.
         val safe = name.replace(Regex("[&*/:`<>?\\\\|\"]"), "_")
         fun enc(s: String) = URLEncoder.encode(s, "UTF-8").replace("+", "%20")
