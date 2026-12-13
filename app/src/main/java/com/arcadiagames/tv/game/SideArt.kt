@@ -138,12 +138,13 @@ private fun Panel(info: SideArtInfo, width: Dp, isLeft: Boolean) {
                 } else {
                     if (info.logo != null) AsyncImage(info.logo, info.title, contentScale = ContentScale.Fit,
                         modifier = Modifier.fillMaxWidth().height(width * 0.5f))
-                    else Text(info.title, color = Color(0xFFFFD25A), fontSize = 22.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                    else Text(info.title, color = Color(0xFFFFD25A), fontSize = if (width >= 170.dp) 22.sp else 16.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
                     listOfNotNull(info.company, info.year).joinToString(" · ").takeIf { it.isNotBlank() }?.let {
                         Text(it, color = Color(0xFFC8C8D8), fontSize = 14.sp, modifier = Modifier.padding(top = 10.dp), textAlign = TextAlign.Center)
                     }
                     Spacer(Modifier.height(28.dp))
-                    listOf("Share" to "Ficha", "Options" to "Start", "PS" to "Menu").forEach { (k, v) ->
+                    // faixa estreita: só arte e nome (as dicas não cabem)
+                    if (width >= 170.dp) listOf("Share" to "Ficha", "Options" to "Start", "PS" to "Menu").forEach { (k, v) ->
                         Row(Modifier.padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
                             Box(Modifier.background(Color.White, RoundedCornerShape(7.dp)).padding(horizontal = 8.dp, vertical = 3.dp)) {
                                 Text(k, color = Color(0xFF14141E), fontSize = 12.sp, fontWeight = FontWeight.Bold)
