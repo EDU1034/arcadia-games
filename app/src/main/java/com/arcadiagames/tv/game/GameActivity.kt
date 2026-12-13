@@ -142,9 +142,11 @@ class GameActivity : ComponentActivity() {
 
             val fresh = intent.getBooleanExtra(EXTRA_FRESH, false) || crashFallback
             val slot = intent.getIntExtra(EXTRA_SLOT, 0)
+            // Fechou na última vez: o "onde parou" pode estar estragado — apaga para não fechar de novo.
+            if (crashFallback) withContext(Dispatchers.IO) { runCatching { saves.deleteState() } }
             val state = when {
-                slot in 1..4 && !crashFallback -> withContext(Dispatchers.IO) { saves.readSlot(slot) }
-                fresh -> null
+                slot in 1..4 && !crashFallback && !noAutoResume -> withContext(Dispatchers.IO) { saves.readSlot(slot) }
+                fresh || noAutoResume -> null
                 else -> withContext(Dispatchers.IO) { saves.readState() }
             }
             if (state != null) {
@@ -320,7 +322,7 @@ class GameActivity : ComponentActivity() {
         // Emulação já está pausada aqui: salva direto, sem passar pela thread do emulador.
         retroView?.takeIf { gameStarted }?.let { view ->
             runCatching { saves.writeSram(view.serializeSRAM(false)) }
-            runCatching { saves.writeState(view.serializeState(false)) }
+            if (!noAutoResume) runCatching { saves.writeState(view.serializeState(false)) }
         }
         super.onStop()
     }
@@ -329,6 +331,9 @@ class GameActivity : ComponentActivity() {
     private var launchPath: String? = null
     private var launchGamePath: String? = null
     private var currentCore: String = ""
+
+    /** MAME: voltar "de onde parou" sozinho fecha o emulador (o save do MAME não volta bem). Abre do começo. */
+    private val noAutoResume: Boolean get() = currentCore.startsWith("mame")
 
     /** Troca o emulador de arcade deste jogo e abre de novo (baixa o emulador se precisar). */
     private fun switchCore() {

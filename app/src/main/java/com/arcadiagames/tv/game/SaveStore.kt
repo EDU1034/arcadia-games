@@ -21,6 +21,7 @@ class SaveStore(system: GameSystem, rom: File) {
     fun readSram(): ByteArray? = sramFile.takeIf { it.exists() && it.length() > 0 }?.readBytes()
 
     fun writeState(data: ByteArray) = writeSafely(stateFile, data)
+    fun deleteState() { stateFile.delete() }
 
     // Slots de save (1 a 4), além do automático
     private fun slotFile(n: Int) = File(dir, "$base.slot$n.state")

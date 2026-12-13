@@ -76,8 +76,30 @@ class GameInputTest {
         press(KeyEvent.KEYCODE_BUTTON_START, 250); SystemClock.sleep(4000)  // começar
         val d = shot("m4_start")
         log.appendLine("mudou depois do A: ${diff(a, b)} · ficha: ${diff(b, c)} · start: ${diff(c, d)} pontos")
+        // sai (Home) e abre de novo "de onde parou": não pode fechar
+        reopen(log, "hs_mame_teste", rom, "mame2010", true, "m5_reaberto")
         File(out, "mame.txt").writeText(log.toString())
         println(log)
+    }
+
+    private fun alive(): Boolean {
+        val r = inst.uiAutomation.executeShellCommand("pidof com.arcadiagames.tv:game").use { pfd ->
+            android.os.ParcelFileDescriptor.AutoCloseInputStream(pfd).bufferedReader().readText().trim()
+        }
+        return r.isNotEmpty()
+    }
+
+    private fun reopen(log: StringBuilder, sys: String, rom: File, core: String, buildbot: Boolean, shotName: String) {
+        press(KeyEvent.KEYCODE_HOME); SystemClock.sleep(3000)
+        ctx.startActivity(
+            android.content.Intent(ctx, GameActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                .putExtra("core", core).putExtra("buildbot", buildbot).putExtra("fresh", false)
+                .putExtra("system", sys).putExtra("game_path", rom.absolutePath)
+                .putExtra("original_path", rom.absolutePath).putExtra("title", "reaberto"),
+        )
+        SystemClock.sleep(20_000)
+        shot(shotName)
+        log.appendLine("reabriu de onde parou e continua aberto: ${alive()}")
     }
 
     @Test
@@ -111,6 +133,7 @@ class GameInputTest {
         log.appendLine("mudou depois do direcional: ${diff(b, c)} pontos")
         log.appendLine("mudou depois do 2º A: ${diff(c, d)} pontos")
         log.appendLine("mudou depois do Start: ${diff(d, e)} pontos")
+        reopen(log, "nes", rom, "fceumm", false, "6_reaberto")
         File(out, "resultado.txt").writeText(log.toString())
         println(log)
     }
