@@ -32,10 +32,9 @@ class GameInputTest {
                 android.os.ParcelFileDescriptor.AutoCloseInputStream(pfd).bufferedReader().readText().trim()
             }
             if (pid.isEmpty()) return
-            val o = inst.uiAutomation.executeShellCommand("run-as com.arcadiagames.tv kill -9 $pid").use { pfd ->
-                android.os.ParcelFileDescriptor.AutoCloseInputStream(pfd).bufferedReader().readText().trim()
-            }
-            File(out, "fechar.txt").appendText("pid $pid -> '$o'\n")
+            // mesmo app (mesmo usuário do Android): pode fechar o próprio processo do jogo
+            pid.split(" ").mapNotNull { it.toIntOrNull() }.forEach { android.os.Process.killProcess(it) }
+            File(out, "fechar.txt").appendText("fechou pid $pid\n")
             SystemClock.sleep(1500)
         }
     }
