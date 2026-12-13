@@ -79,6 +79,8 @@ import java.io.File
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
+private val Gold = Color(0xFFD6B46E)
+
 // =====================================================================================
 //  Efeito glass (vidro fosco): painel translúcido com brilho em cima, borda clara e sombra.
 // =====================================================================================
@@ -87,13 +89,15 @@ fun Modifier.glass(
     shape: Shape = RoundedCornerShape(22.dp),
     tint: Color = Color.White,
     strength: Float = 0.14f,
-    border: Color = Color.White.copy(alpha = 0.42f),
+    border: Color = Color.White.copy(alpha = 0.20f),
 ): Modifier = this
     .shadow(18.dp, shape, ambientColor = Color.Black, spotColor = Color.Black)
     .clip(shape)
-    .background(Brush.verticalGradient(listOf(tint.copy(alpha = strength + 0.10f), tint.copy(alpha = strength * 0.55f))))
-    .background(Color(0x33101018))
-    .border(1.5.dp, border, shape)
+    // vidro escuro: preto translúcido, com um leve brilho em cima e um toque da cor do tema
+    .background(Brush.verticalGradient(listOf(Color(0xB30A0A12), Color(0x8C05050A))))
+    .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.07f), Color.Transparent), endY = 160f))
+    .background(tint.copy(alpha = if (tint == Color.White) 0f else strength * 0.6f))
+    .border(1.dp, if (border == Color.White.copy(alpha = 0.20f)) border else border.copy(alpha = 0.85f), shape)
 
 /** Barra de botões em vidro, no canto de baixo. */
 @Composable
@@ -354,7 +358,7 @@ fun Galeria3DScreen(state: AppState, systemId: String) {
         for (i in order) {
             val d = i - pos
             val sel = i == p.index
-            val dx = if (abs(d) < 0.5f) d * gap * 2 else (d + (if (d > 0) 0.6f else -0.6f)) * gap
+            val dx = if (abs(d) < 0.5f) gap * (d * 2f) else gap * (d + (if (d > 0) 0.6f else -0.6f))
             val scale = if (sel) 1.25f else 1f
             val x = W / 2 + dx - cardW / 2; val y = H * 0.60f
             Box(Modifier.offset(x, y).width(cardW).height(cardH * 1.35f)
