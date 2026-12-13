@@ -68,10 +68,13 @@ jobs:
       - name: Baixar o Android do Robolectric
         run: |
           mkdir -p /tmp/robo
-          curl -sL --retry 8 --retry-delay 15 --retry-all-errors -o /tmp/robo/android-all-instrumented-14-robolectric-10818077-i7.jar \
-            https://repo1.maven.org/maven2/org/robolectric/android-all-instrumented/14-robolectric-10818077-i7/android-all-instrumented-14-robolectric-10818077-i7.jar
-          curl -sL --retry 8 --retry-delay 15 --retry-all-errors -o /tmp/robo/android-all-instrumented-15-robolectric-12650502-i7.jar \
-            https://repo1.maven.org/maven2/org/robolectric/android-all-instrumented/15-robolectric-12650502-i7/android-all-instrumented-15-robolectric-12650502-i7.jar
+          for j in 14-robolectric-10818077-i7 15-robolectric-12650502-i7; do
+            f=android-all-instrumented-$j.jar
+            for m in https://repo.maven.apache.org/maven2 https://repo1.maven.org/maven2 https://maven-central.storage-download.googleapis.com/maven2; do
+              curl -sSL --retry 4 --retry-delay 10 --retry-all-errors -o /tmp/robo/$f $m/org/robolectric/android-all-instrumented/$j/$f && [ $(stat -c%s /tmp/robo/$f) -gt 1000000 ] && break
+              echo "falhou em $m"; rm -f /tmp/robo/$f
+            done
+          done
           ls -la /tmp/robo
       - name: Testar leitor de temas
         timeout-minutes: 9
