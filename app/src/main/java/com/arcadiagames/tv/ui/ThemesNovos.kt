@@ -609,7 +609,7 @@ private fun CoverRow(title: String, games: List<Game>, sel: Int, W: Dp) {
 @Composable
 private fun DetailsTab(g: Game, x: GameExtras?, state: AppState) {
     Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-        Column(Modifier.weight(1.2f).fillMaxHeight().glass(RoundedCornerShape(18.dp), strength = 0.07f).padding(14.dp)) {
+        Column(Modifier.weight(2.6f).fillMaxHeight().glass(RoundedCornerShape(18.dp), strength = 0.07f).padding(12.dp)) {
             Text("Ficha técnica", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
             listOfNotNull(
                 "Console" to g.system.name,
@@ -617,13 +617,13 @@ private fun DetailsTab(g: Game, x: GameExtras?, state: AppState) {
                 g.genre?.let { "Gênero" to it }, g.developer?.let { "Desenvolvedora" to it }, x?.publisher?.let { "Editora" to it },
                 g.players?.let { "Jogadores" to it }, x?.region?.let { "Região" to it },
                 "Emulador" to g.system.core, "Arquivo" to (g.file.name + (x?.fileSize?.let { " · $it" } ?: "")),
-            ).take(10).chunked(5).let { cols ->
+            ).take(9).chunked(3).let { cols ->
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     cols.forEach { col ->
                         Column(Modifier.weight(1f)) {
                             col.forEach { (k, v) ->
                                 Row(Modifier.padding(top = 2.dp)) {
-                                    Text(k, color = Color(0xFF9696AA), fontSize = 11.sp, modifier = Modifier.width(92.dp))
+                                    Text(k, color = Color(0xFF9696AA), fontSize = 11.sp, modifier = Modifier.width(84.dp))
                                     Text(v, color = Color(0xFFEDEDF4), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                             }
@@ -636,7 +636,7 @@ private fun DetailsTab(g: Game, x: GameExtras?, state: AppState) {
             "${state.playCount(g.id)}" to "vezes jogado", (state.playTimeLabel(g.id) ?: "—") to "tempo total",
             (state.lastPlayedLabel(g.id) ?: "nunca") to "última partida", "${x?.slots?.size ?: 0}" to "saves",
         ).forEach { (n, l) ->
-            Column(Modifier.weight(0.5f).fillMaxHeight(0.7f).glass(RoundedCornerShape(18.dp), strength = 0.07f).padding(12.dp)) {
+            Column(Modifier.weight(0.55f).fillMaxHeight(0.7f).glass(RoundedCornerShape(18.dp), strength = 0.07f).padding(12.dp)) {
                 Text(n, color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                 Text(l, color = Color(0xFFA0A0B4), fontSize = 12.sp)
             }
