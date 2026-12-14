@@ -551,13 +551,18 @@ class AppState(private val context: Context, private val scope: CoroutineScope) 
     }
 
     /** Busca na hora a capa de um jogo que aparece nas fileiras (fliperama: flyer; consoles: libretro). */
+    /** Situação da busca de capa de cada jogo: true = buscando agora, false = não achou. */
+    val coverStatus = androidx.compose.runtime.mutableStateMapOf<String, Boolean>()
+
     fun requestCover(game: Game) {
         if (game.cover != null || !coverRequested.add(game.id)) return
+        if (!ArcadeDb.supports(game) && !Thumbnails.supports(game.system)) { coverStatus[game.id] = false; return }
+        coverStatus[game.id] = true
         coverQueue.trySend(game)
         if (coverWorker == null) coverWorker = scope.launch {
             var got = 0
             while (true) {
-                val g = kotlinx.coroutines.withTimeoutOrNull(1500) { coverQueue.receive() }
+                val g = kotlinx.coroutines.withTimeoutOrNull(700) { coverQueue.receive() }
                 if (g == null) {
                     if (got > 0) { refreshMedia(); got = 0 }
                     val next = coverQueue.receive()
@@ -569,7 +574,7 @@ class AppState(private val context: Context, private val scope: CoroutineScope) 
                         if (ArcadeDb.supports(g)) ArcadeDb.fetch(g) else if (Thumbnails.supports(g.system)) Thumbnails.fetchCover(g) else false
                     }.getOrDefault(false)
                 }
-                if (ok) got++
+                if (ok) { got++; if (got >= 6) { refreshMedia(); got = 0 } } else coverStatus[g.id] = false
             }
         }
     }

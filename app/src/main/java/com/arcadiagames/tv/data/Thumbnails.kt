@@ -50,7 +50,26 @@ object Thumbnails {
         system.core == "mednafen_saturn" -> "Sega - Saturn"
         system.core == "bluemsx" -> "Microsoft - MSX"
         system.core == "dolphin" -> "Nintendo - GameCube"
-        else -> null
+        else -> byName(system)
+    }
+
+    /** Sistemas do HyperSpin têm outro id: reconhece pelo nome (ex.: "Super Nintendo Entertainment System"). */
+    private val BY_NAME = listOf(
+        "game boy advance" to "gba", "gba" to "gba", "game boy color" to "gbc", "game boy" to "gb",
+        "super nintendo" to "snes", "super famicom" to "snes", "snes" to "snes", "nintendo 64" to "n64", "n64" to "n64",
+        "nintendo ds" to "nds", "3ds" to "3ds", "nintendo entertainment system" to "nes", "famicom" to "nes", "nes" to "nes",
+        "master system" to "mastersystem", "mark iii" to "mastersystem", "mega drive" to "megadrive", "genesis" to "megadrive",
+        "sega cd" to "segacd", "mega-cd" to "segacd", "mega cd" to "segacd", "game gear" to "gamegear",
+        "playstation portable" to "psp", "psp" to "psp", "playstation" to "psx", "psx" to "psx",
+        "atari 2600" to "atari2600", "2600" to "atari2600", "atari 7800" to "atari7800", "7800" to "atari7800", "lynx" to "lynx",
+        "pc engine" to "pcengine", "turbografx" to "pcengine", "neo geo pocket" to "ngp", "wonderswan" to "wonderswan",
+        "nintendo" to "nes",
+    )
+
+    private fun byName(system: GameSystem): String? {
+        val n = system.name.lowercase()
+        if (n.contains("32x") || n.contains("arcade") || n.contains("mame")) return null
+        return BY_NAME.firstOrNull { (k, _) -> Regex("(^|[^a-z0-9])" + Regex.escape(k) + "($|[^a-z0-9])").containsMatchIn(n) }?.let { SYSTEMS[it.second] }
     }
 
     /** Baixa a capa para Arcadia/media/<sistema>/covers/<arquivo>.png. Retorna true se achou. */

@@ -292,7 +292,7 @@ class GameActivity : ComponentActivity() {
                     }
                     Toast.makeText(this@GameActivity, "20 fichas inseridas. Aperte Options (Start) para começar.", Toast.LENGTH_LONG).show()
                 }
-                GameMenuActivity.ACTION_QUIT -> finish()
+                GameMenuActivity.ACTION_QUIT -> quitToApp()
                 else -> when {
                     action.startsWith("speed:") -> {
                         speed = action.removePrefix("speed:").toIntOrNull() ?: 1
@@ -314,6 +314,17 @@ class GameActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    /** Sair do jogo: chama a tela do Arcadia de volta antes de fechar (se o Android tiver fechado o app, abre de novo). */
+    private fun quitToApp() {
+        runCatching {
+            startActivity(
+                Intent(this, com.arcadiagames.tv.MainActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            )
+        }
+        finish()
     }
 
     override fun onDestroy() {

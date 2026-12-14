@@ -234,7 +234,7 @@ fun HomeScreen(state: AppState) {
                 val requester = firstCard
                 first = false
                 item(key = "recent") {
-                    GameRow("Continuar jogando", recents, requester, onFocus = { focusedGame = it }, onNeedCover = { state.requestCover(it) }) { state.play(it) }
+                    GameRow("Continuar jogando", recents, requester, onFocus = { focusedGame = it }, onNeedCover = { state.requestCover(it) }, coverStatus = { state.coverStatus[it.id] }) { state.play(it) }
                 }
             }
             Systems.all.forEach { system ->
@@ -243,7 +243,7 @@ fun HomeScreen(state: AppState) {
                     val requester = if (first) firstCard else null
                     first = false
                     item(key = system.id) {
-                        GameRow(system.name, games.take(40), requester, onFocus = { focusedGame = it }, onNeedCover = { state.requestCover(it) }) { state.play(it) }
+                        GameRow(system.name, games, requester, onFocus = { focusedGame = it }, onNeedCover = { state.requestCover(it) }, coverStatus = { state.coverStatus[it.id] }) { state.play(it) }
                     }
                 }
             }
@@ -258,6 +258,7 @@ private fun GameRow(
     firstRequester: FocusRequester?,
     onFocus: (Game) -> Unit,
     onNeedCover: (Game) -> Unit = {},
+    coverStatus: (Game) -> Boolean? = { null },
     onClick: (Game) -> Unit,
 ) {
     Column(Modifier.padding(top = 6.dp)) {
@@ -269,17 +270,23 @@ private fun GameRow(
             itemsIndexed(games, key = { _, g -> g.id }) { index, game ->
                 val mod = if (index == 0 && firstRequester != null) Modifier.focusRequester(firstRequester) else Modifier
                 if (game.cover == null) LaunchedEffect(game.id) { onNeedCover(game) }
-                GameCard(game, mod, onFocused = { onFocus(game) }, onClick = { onClick(game) })
+                GameCard(game, mod, onFocused = { onFocus(game) }, onClick = { onClick(game) }, status = if (game.cover == null) coverStatus(game) else null)
             }
         }
     }
 }
 
 @Composable
-private fun GameCard(game: Game, modifier: Modifier = Modifier, onFocused: () -> Unit, onClick: () -> Unit) {
+private fun GameCard(game: Game, modifier: Modifier = Modifier, onFocused: () -> Unit, onClick: () -> Unit, status: Boolean? = null) {
     Column(Modifier.width(118.dp)) {
         FocusBox(modifier.width(118.dp).height(158.dp), onFocused = onFocused, onClick = onClick) {
             GameArt(game, Modifier.fillMaxSize())
+            if (status != null) Box(
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color(0xCC000000)).padding(vertical = 5.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(if (status) "⟳ Buscando capa…" else "Capa não encontrada", color = if (status) Color(0xFFFFD36B) else Color(0xFFB0B0C0), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+            }
         }
         Spacer(Modifier.height(6.dp))
         Text(game.title, color = ArcadiaColors.TextSecondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
