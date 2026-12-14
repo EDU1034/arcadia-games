@@ -1,0 +1,80 @@
+12-14 00:30:12.544   498  2125 I ActivityTaskManager: START u0 {cmp=com.arcadiagames.tv/.game.GameActivity (has extras)} from uid 10167
+12-14 00:30:12.548  3432  3432 D LifecycleMonitor: Lifecycle status change: com.arcadiagames.tv.MainActivity@f5a542d in: PAUSED
+12-14 00:30:12.572  6130  6130 W iagames.tv:game: type=1400 audit(0.0:66): avc: granted { execute } for path="/data/data/com.arcadiagames.tv/files/cores/buildbot/x86_64/libmame2010_libretro_android.so" dev="dm-5" ino=131988 scontext=u:r:untrusted_app:s0:c167,c256,c512,c768 tcontext=u:object_r:app_data_file:s0:c167,c256,c512,c768 tclass=file app=com.arcadiagames.tv
+12-14 00:30:12.642  6130  6130 I Libretro Core: [MAME 2010] mame.ini not found at: /storage/emulated/0/Arcadia/saves/hs_mame_sair/mame2010/ini/mame.ini
+12-14 00:30:12.644  6130  6130 I Libretro Core: [MAME 2010] new mame.ini generated at: /storage/emulated/0/Arcadia/saves/hs_mame_sair/mame2010/ini/mame.ini
+12-14 00:30:12.682  6130  6199 I Libretro Core: [MAME 2010] libretro_content_directory: /data/user/0/com.arcadiagames.tv/files/mame_sair/
+12-14 00:30:12.682  6130  6199 I Libretro Core: [MAME 2010] libretro_system_directory: /storage/emulated/0/Arcadia/bios/mame2010
+12-14 00:30:12.682  6130  6199 I Libretro Core: [MAME 2010] libretro_save directory: /storage/emulated/0/Arcadia/saves/hs_mame_sair/mame2010
+12-14 00:30:12.685  6130  6199 I Libretro Core: [MAME 2010] path=/data/user/0/com.arcadiagames.tv/files/mame_sair/gridlee.zip gamePath=/data/user/0/com.arcadiagames.tv/files/mame_sair gameName=gridlee
+12-14 00:30:12.735  6130  6199 I libretrodroid: Audio initialization has been called with input sample rate 47348
+12-14 00:30:12.735  6130  6199 I libretrodroid: Using low latency stream: 1
+12-14 00:30:12.735  6130  6199 I libretrodroid: Average audio latency set to: 33.792000 ms
+12-14 00:30:12.739  6130  6199 I libretrodroid: GL Version = OpenGL ES 3.0 (OpenGL ES 3.0 SwiftShader 4.0.0.1)
+12-14 00:30:12.739  6130  6199 I libretrodroid: GL Vendor = Google (Google Inc.)
+12-14 00:30:12.739  6130  6199 I libretrodroid: GL Renderer = Android Emulator OpenGL ES Translator (Google SwiftShader)
+12-14 00:30:12.739  6130  6199 I libretrodroid: GL Extensions = GL_EXT_debug_marker GL_EXT_robustness GL_OES_EGL_sync GL_OES_EGL_image GL_OES_EGL_image_external GL_OES_depth24 GL_OES_depth32 GL_OES_element_index_uint GL_OES_texture_float GL_OES_texture_float_linear GL_OES_compressed_paletted_texture GL_OES_compressed_ETC1_RGB8_texture GL_OES_depth_texture GL_OES_texture_half_float GL_OES_texture_half_float_linear GL_OES_packed_depth_stencil GL_OES_vertex_half_float GL_OES_standard_derivatives GL_OES_texture_npot GL_OES_rgb8_rgba8 GL_EXT_color_buffer_float GL_EXT_color_buffer_half_float GL_EXT_texture_format_BGRA8888 GL_APPLE_texture_format_BGRA8888 ANDROID_EMU_CHECKSUM_HELPER_v1 ANDROID_EMU_native_sync_v2 ANDROID_EMU_dma_v1 ANDROID_EMU_direct_mem ANDROID_EMU_host_composition_v1 ANDROID_EMU_host_composition_v2 ANDROID_EMU_vulkan ANDROID_EMU_deferred_vulkan_commands ANDROID_EMU_vulkan_null_optional_strings ANDROID_EMU_vulkan_create_resources_with_requirements ANDROID_EMU_YUV_Cache ANDROID_EMU_vulkan_ignored_handles ANDROID_EMU_has_shared_slots_host_memory_a
+12-14 00:30:12.739  6130  6199 I libretrodroid: Initializing graphics
+12-14 00:30:12.788   498   537 D ArtManagerInternalImpl: /data/misc/iorapd/com.arcadiagames.tv/222/com.arcadiagames.tv.game.GameActivity/compiled_traces/compiled_trace.pb doesn't exist
+12-14 00:30:12.789   498   537 I ActivityTaskManager: Displayed com.arcadiagames.tv/.game.GameActivity: +240ms
+12-14 00:30:12.837  3432  3432 D LifecycleMonitor: Lifecycle status change: com.arcadiagames.tv.MainActivity@f5a542d in: STOPPED
+12-14 00:30:37.763   498  2125 I ActivityTaskManager: START u0 {cmp=com.arcadiagames.tv/.game.GameMenuActivity (has extras)} from uid 10167
+12-14 00:30:37.860   498   537 I ActivityTaskManager: Displayed com.arcadiagames.tv/.game.GameMenuActivity: +94ms
+12-14 00:30:53.544   498  2755 I ActivityTaskManager: START u0 {flg=0x24000000 cmp=com.arcadiagames.tv/.MainActivity} from uid 10167
+12-14 00:30:53.551   498  1528 W ActivityTaskManager: Duplicate finish request for r=ActivityRecord{bc38bd5 u0 com.arcadiagames.tv/.game.GameActivity t9 f}}
+12-14 00:30:53.565  3432  3432 D LifecycleMonitor: Lifecycle status change: com.arcadiagames.tv.MainActivity@f5a542d in: RESTARTED
+12-14 00:30:53.565  3432  3432 D LifecycleMonitor: Lifecycle status change: com.arcadiagames.tv.MainActivity@f5a542d in: STARTED
+12-14 00:30:53.570  3432  3432 D LifecycleMonitor: Lifecycle status change: com.arcadiagames.tv.MainActivity@f5a542d in: RESUMED
+12-14 00:30:59.970  3432  3643 I TestRunner: finished: quitReturnsToApp(com.arcadiagames.tv.GameInputTest)
+12-14 00:30:59.972  3432  3432 I MonitoringInstr: Finishing activity: com.arcadiagames.tv.MainActivity@f5a542d
+12-14 00:30:59.979  3432  3432 D LifecycleMonitor: Lifecycle status change: com.arcadiagames.tv.MainActivity@f5a542d in: PAUSED
+12-14 00:30:59.996  6130  6130 W iagames.tv:game: type=1400 audit(0.0:69): avc: granted { execute } for path="/data/data/com.arcadiagames.tv/files/cores/buildbot/x86_64/libmame2010_libretro_android.so" dev="dm-5" ino=131988 scontext=u:r:untrusted_app:s0:c167,c256,c512,c768 tcontext=u:object_r:app_data_file:s0:c167,c256,c512,c768 tclass=file app=com.arcadiagames.tv
+12-14 00:31:00.034  6130  6130 I Libretro Core: [MAME 2010] mame.ini found at: /storage/emulated/0/Arcadia/saves/hs_mame_teste/mame2010/ini/mame.ini
+12-14 00:31:00.067  6130  6235 I Libretro Core: [MAME 2010] libretro_content_directory: /data/user/0/com.arcadiagames.tv/files/mame/
+12-14 00:31:00.067  6130  6235 I Libretro Core: [MAME 2010] libretro_system_directory: /storage/emulated/0/Arcadia/bios/mame2010
+12-14 00:31:00.067  6130  6235 I Libretro Core: [MAME 2010] libretro_save directory: /storage/emulated/0/Arcadia/saves/hs_mame_teste/mame2010
+12-14 00:31:00.068  6130  6235 I Libretro Core: [MAME 2010] path=/data/user/0/com.arcadiagames.tv/files/mame/gridlee.zip gamePath=/data/user/0/com.arcadiagames.tv/files/mame gameName=gridlee
+12-14 00:31:00.108  6130  6235 I libretrodroid: Audio initialization has been called with input sample rate 47348
+12-14 00:31:00.108  6130  6235 I libretrodroid: Using low latency stream: 1
+12-14 00:31:00.108  6130  6235 I libretrodroid: Average audio latency set to: 33.792000 ms
+12-14 00:31:00.117  6130  6235 I libretrodroid: GL Version = OpenGL ES 3.0 (OpenGL ES 3.0 SwiftShader 4.0.0.1)
+12-14 00:31:00.117  6130  6235 I libretrodroid: GL Vendor = Google (Google Inc.)
+12-14 00:31:00.118  6130  6235 I libretrodroid: GL Renderer = Android Emulator OpenGL ES Translator (Google SwiftShader)
+12-14 00:31:00.118  6130  6235 I libretrodroid: GL Extensions = GL_EXT_debug_marker GL_EXT_robustness GL_OES_EGL_sync GL_OES_EGL_image GL_OES_EGL_image_external GL_OES_depth24 GL_OES_depth32 GL_OES_element_index_uint GL_OES_texture_float GL_OES_texture_float_linear GL_OES_compressed_paletted_texture GL_OES_compressed_ETC1_RGB8_texture GL_OES_depth_texture GL_OES_texture_half_float GL_OES_texture_half_float_linear GL_OES_packed_depth_stencil GL_OES_vertex_half_float GL_OES_standard_derivatives GL_OES_texture_npot GL_OES_rgb8_rgba8 GL_EXT_color_buffer_float GL_EXT_color_buffer_half_float GL_EXT_texture_format_BGRA8888 GL_APPLE_texture_format_BGRA8888 ANDROID_EMU_CHECKSUM_HELPER_v1 ANDROID_EMU_native_sync_v2 ANDROID_EMU_dma_v1 ANDROID_EMU_direct_mem ANDROID_EMU_host_composition_v1 ANDROID_EMU_host_composition_v2 ANDROID_EMU_vulkan ANDROID_EMU_deferred_vulkan_commands ANDROID_EMU_vulkan_null_optional_strings ANDROID_EMU_vulkan_create_resources_with_requirements ANDROID_EMU_YUV_Cache ANDROID_EMU_vulkan_ignored_handles ANDROID_EMU_has_shared_slots_host_memory_a
+12-14 00:31:00.118  6130  6235 I libretrodroid: Initializing graphics
+12-14 00:31:00.173  3432  3643 I chatty  : uid=10167(com.arcadiagames.tv) identical 1 line
+12-14 00:31:00.248  3432  3432 D LifecycleMonitor: Lifecycle status change: com.arcadiagames.tv.MainActivity@f5a542d in: STOPPED
+12-14 00:31:00.255  3432  3432 D LifecycleMonitor: Lifecycle status change: com.arcadiagames.tv.MainActivity@f5a542d in: DESTROYED
+12-14 00:31:00.260  3432  3432 E WindowManager: android.view.WindowLeaked: Activity com.arcadiagames.tv.MainActivity has leaked window DecorView@9389470[MainActivity] that was originally added here
+12-14 00:31:00.260  3432  3432 E WindowManager: 	at com.arcadiagames.tv.MainActivity.checkCrash(MainActivity.kt:144)
+12-14 00:31:00.260  3432  3432 E WindowManager: 	at com.arcadiagames.tv.MainActivity.onCreate(MainActivity.kt:55)
+12-14 00:31:00.273  3432  3643 I TestRunner: started: buttonsReachTheGame(com.arcadiagames.tv.GameInputTest)
+12-14 00:31:02.599   498  2755 I ActivityManager: Process com.arcadiagames.tv:game (pid 6130) has died: prev LAST
+12-14 00:31:02.599   498  2195 I WindowManager: WIN DEATH: Window{90251a3 u0 com.arcadiagames.tv/com.arcadiagames.tv.game.GameActivity}
+12-14 00:31:02.599   498  2195 W InputDispatcher: Attempted to unregister already unregistered input channel '90251a3 com.arcadiagames.tv/com.arcadiagames.tv.game.GameActivity (server)'
+12-14 00:31:04.637   498  2753 I ActivityTaskManager: START u0 {flg=0x10008000 cmp=com.arcadiagames.tv/.game.GameActivity (has extras)} from uid 10167
+12-14 00:31:05.511   498   539 I ActivityManager: Start proc 6265:com.arcadiagames.tv:game/u0a167 for pre-top-activity {com.arcadiagames.tv/com.arcadiagames.tv.game.GameActivity}
+12-14 00:31:05.628  6265  6265 W iagames.tv:game: type=1400 audit(0.0:70): avc: granted { execute } for path="/data/data/com.arcadiagames.tv/files/cores/1.17.0/x86_64/libfceumm_libretro_android.so" dev="dm-5" ino=131520 scontext=u:r:untrusted_app:s0:c167,c256,c512,c768 tcontext=u:object_r:app_data_file:s0:c167,c256,c512,c768 tclass=file app=com.arcadiagames.tv
+12-14 00:31:05.822  6265  6292 I Libretro Core:  FCEU_MakeFName: /storage/emulated/0/Arcadia/bios/nes.pal
+12-14 00:31:05.824  6265  6292 I libretrodroid: Audio initialization has been called with input sample rate 48080
+12-14 00:31:05.824  6265  6292 I libretrodroid: Using low latency stream: 1
+12-14 00:31:05.824  6265  6292 I libretrodroid: Average audio latency set to: 33.277966 ms
+12-14 00:31:05.828  6265  6292 I libretrodroid: GL Version = OpenGL ES 3.0 (OpenGL ES 3.0 SwiftShader 4.0.0.1)
+12-14 00:31:05.830  6265  6292 I libretrodroid: GL Vendor = Google (Google Inc.)
+12-14 00:31:05.830  6265  6292 I libretrodroid: GL Renderer = Android Emulator OpenGL ES Translator (Google SwiftShader)
+12-14 00:31:05.830  6265  6292 I libretrodroid: GL Extensions = GL_EXT_debug_marker GL_EXT_robustness GL_OES_EGL_sync GL_OES_EGL_image GL_OES_EGL_image_external GL_OES_depth24 GL_OES_depth32 GL_OES_element_index_uint GL_OES_texture_float GL_OES_texture_float_linear GL_OES_compressed_paletted_texture GL_OES_compressed_ETC1_RGB8_texture GL_OES_depth_texture GL_OES_texture_half_float GL_OES_texture_half_float_linear GL_OES_packed_depth_stencil GL_OES_vertex_half_float GL_OES_standard_derivatives GL_OES_texture_npot GL_OES_rgb8_rgba8 GL_EXT_color_buffer_float GL_EXT_color_buffer_half_float GL_EXT_texture_format_BGRA8888 GL_APPLE_texture_format_BGRA8888 ANDROID_EMU_CHECKSUM_HELPER_v1 ANDROID_EMU_native_sync_v2 ANDROID_EMU_dma_v1 ANDROID_EMU_direct_mem ANDROID_EMU_host_composition_v1 ANDROID_EMU_host_composition_v2 ANDROID_EMU_vulkan ANDROID_EMU_deferred_vulkan_commands ANDROID_EMU_vulkan_null_optional_strings ANDROID_EMU_vulkan_create_resources_with_requirements ANDROID_EMU_YUV_Cache ANDROID_EMU_vulkan_ignored_handles ANDROID_EMU_has_shared_slots_host_memory_a
+12-14 00:31:05.830  6265  6292 I libretrodroid: Initializing graphics
+12-14 00:31:05.999   498   537 D ArtManagerInternalImpl: /data/misc/iorapd/com.arcadiagames.tv/222/com.arcadiagames.tv.game.GameActivity/compiled_traces/compiled_trace.pb doesn't exist
+12-14 00:31:06.000   498   537 I ActivityTaskManager: Displayed com.arcadiagames.tv/.game.GameActivity: +515ms
+12-14 00:31:29.935  1713  3771 E StorageManager: Failed to open /storage/emulated/0/Arcadia/saves/nes/240pee.state.tmp to set project id.: No such file or directory
+12-14 00:31:30.098  1713  3771 W MediaProvider: Failed to update quota type for /storage/emulated/0/Arcadia/saves/nes/240pee.state.tmp
+12-14 00:31:30.098  1713  3771 W MediaProvider: java.io.IOException: Failed to update quota type for /storage/emulated/0/Arcadia/saves/nes/240pee.state.tmp
+12-14 00:31:33.462   498  1146 I ActivityTaskManager: START u0 {flg=0x10000000 cmp=com.arcadiagames.tv/.game.GameActivity (has extras)} from uid 10167
+12-14 00:31:34.937   498   537 D ArtManagerInternalImpl: /data/misc/iorapd/com.arcadiagames.tv/222/com.arcadiagames.tv.game.GameActivity/compiled_traces/compiled_trace.pb doesn't exist
+12-14 00:31:53.490  3432  3643 I System.out: núcleo: /data/user/0/com.arcadiagames.tv/files/cores/1.17.0/x86_64/libfceumm_libretro_android.so 4211520 bytes
+12-14 00:31:53.490  3432  3643 I TestRunner: finished: buttonsReachTheGame(com.arcadiagames.tv.GameInputTest)
+12-14 00:31:53.502   498   803 I ActivityManager: Force stopping com.arcadiagames.tv appid=10167 user=0: finished inst
+12-14 00:31:53.502   498   803 I ActivityManager: Killing 3432:com.arcadiagames.tv/u0a167 (adj 0): stop com.arcadiagames.tv due to finished inst
+12-14 00:31:53.507   498   803 I ActivityManager: Killing 6265:com.arcadiagames.tv:game/u0a167 (adj 0): stop com.arcadiagames.tv due to finished inst
+12-14 00:31:53.508   498   803 W ActivityTaskManager: Force removing ActivityRecord{1dfb29a u0 com.arcadiagames.tv/.game.GameActivity t9 f}}: app died, no saved state
+12-14 00:31:53.537  3324  3324 I AndroidRuntime: VM exiting with result code 0.

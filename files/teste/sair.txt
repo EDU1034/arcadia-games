@@ -1,0 +1,4 @@
+nes: tela na frente depois de sair: mResumedActivity: ActivityRecord{18ddb37 u0 com.arcadiagames.tv/.MainActivity t9}
+nes: voltou para o Arcadia: true
+mame: tela na frente depois de sair: mResumedActivity: ActivityRecord{18ddb37 u0 com.arcadiagames.tv/.MainActivity t9}
+mame: voltou para o Arcadia: true

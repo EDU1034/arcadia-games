@@ -1,0 +1,7 @@
+rom: 24592 bytes
+núcleo: /data/user/0/com.arcadiagames.tv/files/cores/1.17.0/x86_64/libfceumm_libretro_android.so 4211520 bytes
+mudou depois do A: 0 pontos
+mudou depois do direcional: 4 pontos
+mudou depois do 2º A: 0 pontos
+mudou depois do Start: 3 pontos
+reabriu de onde parou e continua aberto: true

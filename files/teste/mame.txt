@@ -1,0 +1,3 @@
+núcleo MAME: 69305320 bytes
+mudou depois do A: 335 · ficha: 107 · start: 3200 pontos
+reabriu de onde parou e continua aberto: true
